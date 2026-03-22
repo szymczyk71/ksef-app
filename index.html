@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>KSeF Manager Client</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="node_modules/jspdf/dist/jspdf.umd.min.js"></script>
+    <script src="node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+
+    <script src="pdf-generator.js"></script>
+    <style>
+        body { background-color: #f8fafc; }
+        .sidebar { background-color: #0f172a; width: 300px; }
+        .input-dark { background-color: #1e293b; border: 1px solid #334155; color: white; }
+        .card { background: white; border-radius: 8px; border: 1px solid #e2e8f0; }
+    </style>
+</head>
+<body class="min-h-screen flex font-sans">
+
+<div id="activation-screen" class="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center">
+    <div class="bg-slate-800 p-10 rounded-3xl shadow-2xl border border-slate-700 w-96 text-center">
+        <h1 class="text-2xl font-black mb-2 text-blue-400">KSeF Manager</h1>
+        <p class="text-slate-400 text-sm mb-8">Wprowadź klucz aktywacyjny</p>
+        <input id="license-input" type="text" class="w-full p-4 bg-slate-900 border border-slate-600 rounded-xl mb-4 text-center font-mono outline-none text-white uppercase">
+        <button id="activate-btn" class="w-full bg-blue-600 hover:bg-blue-500 py-4 rounded-xl font-bold text-white transition-all">Aktywuj Program</button>
+        <p id="status-msg" class="mt-4 text-xs font-medium"></p>
+    </div>
+</div>
+
+<div id="dashboard-screen" class="hidden flex w-full h-screen overflow-hidden">
+
+    <aside class="sidebar h-full text-white p-6 overflow-y-auto shrink-0">
+        <h2 class="text-blue-500 font-black text-xl mb-6">Wyszukiwarka</h2>
+
+        <div class="space-y-4">
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Data od (Max 31 dni)</label>
+                <input type="date" id="date-from" class="input-dark w-full p-2 rounded mt-1 text-sm">
+            </div>
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Data do</label>
+                <input type="date" id="date-to" class="input-dark w-full p-2 rounded mt-1 text-sm">
+            </div>
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Wybierz podmiot</label>
+                <select id="subject-select" class="input-dark w-full p-2 rounded text-sm">
+                    <option value="Subject1">Faktury sprzedażowe (Podmiot 1)</option>
+                    <option value="Subject2">Faktury kosztowe (Podmiot 2)</option>
+                    <option value="Subject3">Faktury podmiotu innego (Podmiot 3)</option>
+                    <option value="Authorized">Faktury podmiotu upoważnionego</option>
+                </select>
+            </div>
+
+            <hr class="border-slate-700 my-4">
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Numer KSeF</label>
+                <input type="text" id="filter-ksef-id" placeholder="Filtruj po numerze KSeF..." class="input-dark w-full p-2 rounded text-sm placeholder:text-slate-600">
+            </div>
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Wewnętrzny Numer Faktury</label>
+                <input type="text" id="filter-invoice-num" placeholder="np. FV/1/2026" class="input-dark w-full p-2 rounded text-sm placeholder:text-slate-600">
+            </div>
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Nazwa Kontrahenta</label>
+                <input type="text" id="seller-search" placeholder="np. ORLEN..." class="input-dark w-full p-2 rounded text-sm placeholder:text-slate-600">
+            </div>
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Typ Faktury</label>
+                <select id="filter-type" class="input-dark w-full p-2 rounded text-sm">
+                    <option value="all">Wszystkie</option>
+                    <option value="VAT">Podstawowa (VAT)</option>
+                    <option value="KOR">Korygująca (KOR)</option>
+                    <option value="ZAL">Zaliczkowa (ZAL)</option>
+                    <option value="ROZ">Rozliczeniowa (ROZ)</option>
+                    <option value="UPR">Uproszczona (UPR)</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">NIP Kontrahenta</label>
+                <input type="text" id="filter-nip" placeholder="Szukaj po NIP..." class="input-dark w-full p-2 rounded text-sm placeholder:text-slate-600">
+            </div>
+
+            <div class="flex gap-2">
+                <div class="flex-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Kwota od (PLN)</label>
+                    <input type="number" id="filter-amount-from" value="0" class="input-dark w-full p-2 rounded text-sm">
+                </div>
+                <div class="flex-1">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Kwota do (PLN)</label>
+                    <input type="number" id="filter-amount-to" value="99999" class="input-dark w-full p-2 rounded text-sm">
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2">
+                <input type="checkbox" id="filter-third-party" class="w-4 h-4 rounded border-slate-700 bg-slate-800 text-blue-600 focus:ring-0 focus:ring-offset-0">
+                <label for="filter-third-party" class="text-[11px] font-medium text-slate-300 cursor-pointer">Tylko z Podmiotem Trzecim (Faktoring itp.)</label>
+            </div>
+
+            <button id="search-btn" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg mt-6 transition-all shadow-lg shadow-blue-900/50">
+                Wyszukaj Faktury
+            </button>
+        </div>
+
+        <button id="settings-btn" class="mt-10 text-[10px] text-slate-500 hover:text-white uppercase font-bold tracking-widest">
+            ⚙️ Ustawienia połączenia
+        </button>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-full overflow-y-auto p-8">
+        <div class="flex justify-between items-start mb-8 card p-6 shadow-sm">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 uppercase tracking-tighter">Panel KSeF</h1>
+                <p class="text-sm text-slate-500 mt-1 flex items-center gap-2">
+                    Zalogowano jako:
+                    <span id="display-nip" class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full font-bold text-xs">---</span>
+                </p>
+            </div>
+            <button id="open-settings-header" class="border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 px-4 py-2 rounded-lg font-bold text-xs transition-all flex items-center gap-2 shadow-sm uppercase tracking-wider">
+                <span>⚙️ Ustawienia</span>
+            </button>
+        </div>
+
+        <div class="card p-8 mb-8 shadow-sm">
+            <h2 class="text-blue-700 font-bold mb-4">Szybkie pobieranie po Numerze KSeF</h2>
+            <div class="flex gap-3">
+                <input type="text" id="quick-ksef-input" placeholder="Wklej pełny numer KSeF..." class="flex-1 border border-slate-300 p-3 rounded-md outline-none focus:ring-2 focus:ring-blue-100 font-mono text-sm">
+                <button onclick="downloadFile(document.getElementById('quick-ksef-input').value, 'xml')" class="bg-slate-600 hover:bg-slate-700 text-white px-6 py-2 rounded font-bold text-sm transition-all">Pobierz XML</button>
+                <button onclick="downloadFile(document.getElementById('quick-ksef-input').value, 'pdf')" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded font-bold text-sm transition-all shadow-md shadow-blue-200">Pobierz PDF</button>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col">
+            <h2 class="text-slate-800 font-bold mb-4">Wyniki wyszukiwania</h2>
+            <div id="results-container" class="flex-1 card border-dashed flex items-center justify-center p-20 text-center">
+                <p class="text-slate-400 text-sm">Brak faktur dla podanych filtrów. Zmień kryteria i kliknij Wyszukaj Faktury.</p>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div id="settings-modal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl">
+        <h2 class="text-2xl font-black mb-6 text-slate-800">Ustawienia KSeF</h2>
+        <div class="space-y-4">
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">NIP Firmy</label>
+                <input id="nip-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
+            </div>
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Token KSeF</label>
+                <input id="token-input" type="password" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
+            </div>
+            <div class="flex gap-3 pt-6">
+                <button id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">Anuluj</button>
+                <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">Zapisz Dane</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    window.addEventListener('DOMContentLoaded', async () => {
+        const { api } = window;
+
+        const actScreen = document.getElementById('activation-screen');
+        const dashScreen = document.getElementById('dashboard-screen');
+        const settingsModal = document.getElementById('settings-modal');
+        const displayNip = document.getElementById('display-nip');
+        const searchBtn = document.getElementById('search-btn');
+        const resultsContainer = document.getElementById('results-container');
+
+        // --- 1. Logika Auto-logowania ---
+        const autoRes = await api.checkAutoLogin();
+        if (autoRes && autoRes.success) {
+            actScreen.classList.add('hidden');
+            dashScreen.classList.remove('hidden');
+            await loadKsefData();
+        }
+
+        // --- 2. Obsługa Aktywacji ---
+        document.getElementById('activate-btn').onclick = async () => {
+            const key = document.getElementById('license-input').value.trim();
+            if (!key) return;
+            const res = await api.activate(key);
+            if (res.success) {
+                actScreen.classList.add('hidden');
+                dashScreen.classList.remove('hidden');
+                await loadKsefData();
+            } else { alert(res.error || "Błąd aktywacji"); }
+        };
+
+        // --- 3. Ustawienia ---
+        const openSettings = () => settingsModal.classList.remove('hidden');
+        if (document.getElementById('open-settings-header')) document.getElementById('open-settings-header').onclick = openSettings;
+        if (document.getElementById('settings-btn')) document.getElementById('settings-btn').onclick = openSettings;
+        document.getElementById('close-settings').onclick = () => settingsModal.classList.add('hidden');
+
+        document.getElementById('save-ksef').onclick = async () => {
+            const nip = document.getElementById('nip-input').value.trim();
+            const token = document.getElementById('token-input').value.trim();
+            if (!nip || !token) { alert("Uzupełnij dane!"); return; }
+            const res = await api.saveKSeF({ nip, token });
+            if (res.success) {
+                displayNip.innerText = nip;
+                settingsModal.classList.add('hidden');
+            }
+        };
+
+        async function loadKsefData() {
+            const data = await api.getKSeFData();
+            if (data && data.success) {
+                document.getElementById('nip-input').value = data.nip || '';
+                document.getElementById('token-input').value = data.token || '';
+                displayNip.innerText = data.nip || '---';
+            }
+        }
+
+        // --- 4. WYSZUKIWANIE Z PEŁNYM FILTROWANIEM ---
+        searchBtn.onclick = async () => {
+            // 1. Pobieramy wartości z podstawowych pól
+            let dateFrom = document.getElementById('date-from').value;
+            let dateTo = document.getElementById('date-to').value;
+            const subjectType = document.querySelector('aside select').value;
+
+            // 2. Automatyczne daty (jeśli użytkownik ich nie podał)
+            if (!dateFrom || !dateTo) {
+                const today = new Date();
+                const thirtyDaysAgo = new Date();
+                thirtyDaysAgo.setDate(today.getDate() - 30);
+                dateTo = today.toISOString().split('T')[0];
+                dateFrom = thirtyDaysAgo.toISOString().split('T')[0];
+                document.getElementById('date-from').value = dateFrom;
+                document.getElementById('date-to').value = dateTo;
+            }
+
+            // 3. Zbieramy wszystkie dodatkowe filtry z Sidebar-a
+            const filters = {
+                dateFrom,
+                dateTo,
+                subjectType,
+                // Tekstowe
+                ksefNumber: document.getElementById('filter-ksef-id')?.value || "",
+                invoiceNumber: document.getElementById('filter-invoice-num')?.value || "",
+                contractorName: document.getElementById('seller-search')?.value || "",
+                contractorNip: document.getElementById('filter-nip')?.value || "",
+                // Wybory
+                invoiceType: document.getElementById('filter-type')?.value || "all",
+                // Kwoty (zamieniamy na liczby, żeby main.js mógł je porównać)
+                amountFrom: parseFloat(document.getElementById('filter-amount-from')?.value) || 0,
+                amountTo: parseFloat(document.getElementById('filter-amount-to')?.value) || 9999999,
+                // Logiczne
+                onlyThirdParty: document.getElementById('filter-third-party')?.checked || false
+            };
+
+            console.log("Wysyłam filtry do KSeF:", filters);
+
+            // 4. UI: Blokada przycisku
+            searchBtn.innerText = "POBIERANIE...";
+            searchBtn.disabled = true;
+
+            try {
+                // Wysyłamy kompletny obiekt filtrów
+                const res = await api.queryInvoices(filters);
+
+                if (res.success) {
+                    renderInvoices(res.invoiceList);
+                } else {
+                    alert("Błąd bramki KSeF: " + res.error);
+                }
+            } catch (err) {
+                console.error("Krytyczny błąd wyszukiwania:", err);
+                alert("Wystąpił błąd podczas komunikacji: " + err.message);
+            } finally {
+                searchBtn.innerText = "WYSZUKAJ FAKTURY";
+                searchBtn.disabled = false;
+            }
+        };
+
+        function renderInvoices(invoices) {
+            const container = document.getElementById('results-container');
+
+            if (invoices && invoices.length > 0) {
+                container.classList.remove('flex', 'items-center', 'justify-center', 'border-dashed', 'text-center', 'p-20');
+                container.classList.add('p-0', 'items-start', 'justify-start', 'block', 'w-full'); // फोर्सेस full width data
+            }
+
+            if (!invoices || invoices.length === 0) {
+                // Jeśli brak wyników, wracamy do "pustego stanu"
+                container.classList.add('flex', 'items-center', 'justify-center', 'border-dashed', 'text-center', 'p-20');
+                container.innerHTML = '<div class="text-slate-400 text-sm">Nie znaleziono faktur dla podanych filtrów.</div>';
+                return;
+            }
+
+            // Nagłówek informacyjny o liczbie faktur
+            let html = `
+        <div class="w-full bg-slate-50 border border-slate-200 rounded-t-lg p-3 text-xs font-bold text-slate-600 mb-0">
+            Znaleziono: ${invoices.length} faktur(y)
+        </div>
+    `;
+
+            // Tabela w dedykowanym kontenerze z obramowaniem - na całej szerokości
+            html += `
+        <div class="w-full bg-white border border-t-0 border-slate-200 rounded-b-lg overflow-hidden shadow-sm">
+            <table class="w-full text-left text-[11px] table-fixed"> <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold">
+                    <tr>
+                        <th class="p-4 w-1/4 tracking-wider">NR FAKTURY / KSEF</th>
+                        <th class="p-4 tracking-wider w-1/6">DATA / TYP</th>
+                        <th class="p-4 w-1/3 tracking-wider">KONTRAHENT</th>
+                        <th class="p-4 text-right tracking-wider w-1/6">KWOTA BRUTTO</th>
+                        <th class="p-4 text-center tracking-wider w-1/12">AKCJE</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">`;
+
+            invoices.forEach(inv => {
+                html += `
+            <tr class="hover:bg-slate-50/50 transition-colors">
+                <td class="p-4">
+                    <div class="text-blue-600 font-bold text-sm mb-1 cursor-pointer hover:underline">${inv.invoiceNumber}</div>
+                    <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
+                </td>
+
+                <td class="p-4 align-top">
+                    <div class="text-slate-800 font-medium text-sm">${inv.invoiceDate.split('T')[0]}</div>
+                    <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200">VAT</span>
+                </td>
+
+                <td class="p-4">
+                    <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1">${inv.sellerName}</div>
+                    <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
+                </td>
+
+                <td class="p-4 text-right">
+                    <div class="text-green-600 font-black text-sm">${inv.net} PLN</div>
+                </td>
+
+                <td class="p-4 text-center">
+                    <div class="flex justify-center gap-2">
+                        <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'xml')"
+                                class="border border-blue-200 text-blue-500 hover:bg-blue-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all">
+                            XML
+                        </button>
+                        <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')"
+                                class="border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all shadow-sm">
+                            PDF
+                        </button>
+                    </div>
+                </td>
+            </tr>`;
+            });
+
+            html += `</tbody></table></div>`;
+
+            // Wstrzykujemy dane
+            container.innerHTML = html;
+        }
+
+        // Globalna funkcja pobierania (dostępna dla przycisków w tabeli)
+        window.downloadFile = async (ksefNumber, type) => {
+            if (!ksefNumber) { alert("Brak numeru KSeF!"); return; }
+            console.log("Pobieram:", ksefNumber, type);
+            const res = await api.downloadInvoice({ ksefNumber, type });
+            if (!res.success) { alert("Błąd: " + res.error); }
+        };
+
+        // W index.html, wewnątrz DOMContentLoaded, znajdź window.downloadFile = async ...
+
+        window.downloadFile = async (ksefNumber, type) => {
+            if (!ksefNumber) return;
+
+            console.log(`Pobieranie ${type} dla: ${ksefNumber}`);
+
+            if (type === 'pdf') {
+                console.log("Generowanie wizualnego PDF z surowego XML...");
+
+                // 1. Pobieramy treść XML faktury (musisz mieć ten handler api.getInvoiceXml, o którym pisaliśmy wcześniej!)
+                const res = await api.getInvoiceXml(ksefNumber);
+
+                if (res.success) {
+                    // 2. Wywołujemy funkcję z Twojego nowego pliku pdf-generator.js
+                    if (typeof window.generateKsefPdf !== 'function') {
+                        const reason = window.ksefPdfGeneratorError || "Generator PDF nie został poprawnie załadowany.";
+                        console.error("Brak generateKsefPdf:", reason);
+                        alert(reason);
+                        return;
+                    }
+                    await window.generateKsefPdf(res.xmlString, ksefNumber);
+                } else {
+                    alert("Nie udało się pobrać surowego pliku XML faktury do wygenerowania PDF: " + res.error);
+                }
+            } else {
+                // Standardowe pobieranie XML (zapis binarnego pliku z serwera przez main.js)
+                const res = await api.downloadInvoice({ ksefNumber, type: 'xml' });
+                if (!res.success) {
+                    alert("Błąd pobierania pliku: " + res.error);
+                }
+            }
+        };
+    });
+</script>
+</body>
+</html>

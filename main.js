@@ -1,0 +1,272 @@
+const { app, BrowserWindow, ipcMain, safeStorage, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const axios = require('axios');
+const forge = require('node-forge');
+const { machineIdSync } = require('node-machine-id');
+
+// --- KONFIGURACJA I ŚCIEŻKI ---
+const configPath = path.join(app.getPath('userData'), 'config.json');
+const PUBLIC_KEY_PATH = path.join(__dirname, 'publicKey.pem');
+const BASE_URL = "https://api-demo.ksef.mf.gov.pl/v2";
+const HWID = machineIdSync();
+
+let mainWindow;
+
+// --- FUNKCJA OTWIERAJĄCA OKNO ---
+function createWindow() {
+    mainWindow = new BrowserWindow({
+        width: 1200,
+        height: 800,
+        webPreferences: {
+            preload: path.join(__dirname, 'preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false
+        },
+        autoHideMenuBar: true
+    });
+
+    mainWindow.loadFile('index.html');
+}
+
+// --- POMOCNICZE ---
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// --- ZARZĄDZANIE SESJĄ KSeF ---
+let activeKsefSession = {
+    accessToken: null,
+    expiresAt: 0 // Kiedy sesja wygasa (w milisekundach)
+};
+
+async function getValidAccessToken() {
+    const NOW = Date.now();
+
+    // 1. Sprawdzamy, czy mamy aktywną sesję i czy nie wygaśnie w ciągu najbliższych 5 minut
+    if (activeKsefSession.accessToken && activeKsefSession.expiresAt > NOW + (5 * 60 * 1000)) {
+        return activeKsefSession.accessToken;
+    }
+
+    // 2. Jeśli nie mamy sesji (lub wygasła), otwieramy nową
+
+    const config = JSON.parse(fs.readFileSync(configPath));
+    const NIP = config.nip.replace(/[^0-9]/g, '');
+    const TOKEN = safeStorage.decryptString(Buffer.from(config.token, 'base64'));
+
+    const chalRes = await axios.post(`${BASE_URL}/auth/challenge`, {
+        contextIdentifier: { type: 'Nip', value: NIP }
+    });
+
+    const encryptedToken = encryptToken(TOKEN, chalRes.data.timestampMs);
+    const authRes = await axios.post(`${BASE_URL}/auth/ksef-token`, {
+        challenge: chalRes.data.challenge,
+        contextIdentifier: { type: 'Nip', value: NIP },
+        encryptedToken: encryptedToken
+    });
+
+    const { referenceNumber } = authRes.data;
+    const authToken = authRes.data.authenticationToken.token;
+
+    let isReady = false;
+    for (let i = 0; i < 15; i++) {
+        await sleep(1000);
+        const st = await axios.get(`${BASE_URL}/auth/${referenceNumber}`, {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        if (st.data.status?.code === 200 || st.data.processingCode === 200) {
+            isReady = true;
+            break;
+        }
+    }
+
+    if (!isReady) throw new Error("Ministerstwo Finansów: Timeout otwierania sesji.");
+
+    const redRes = await axios.post(`${BASE_URL}/auth/token/redeem`, {}, {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+    });
+
+    const newAccessToken = redRes.data.accessToken.token;
+
+    // 3. Zapisujemy nową sesję w pamięci.
+    // Sesja KSeF trwa 120 minut. Dla bezpieczeństwa odświeżymy ją po 100 minutach.
+    activeKsefSession.accessToken = newAccessToken;
+    activeKsefSession.expiresAt = NOW + (100 * 60 * 1000);
+
+    return newAccessToken;
+}
+
+function encryptToken(token, timestamp) {
+    if (!fs.existsSync(PUBLIC_KEY_PATH)) throw new Error(`Brak klucza publicznego w ${PUBLIC_KEY_PATH}`);
+    const pem = fs.readFileSync(PUBLIC_KEY_PATH, 'utf8');
+    let publicKey;
+    if (pem.includes('BEGIN CERTIFICATE')) {
+        publicKey = forge.pki.certificateFromPem(pem).publicKey;
+    } else {
+        publicKey = forge.pki.publicKeyFromPem(pem);
+    }
+    const message = `${token}|${timestamp}`;
+    const encrypted = publicKey.encrypt(message, 'RSA-OAEP', {
+        md: forge.md.sha256.create(),
+        mgf1: { md: forge.md.sha256.create() }
+    });
+    return forge.util.encode64(encrypted);
+}
+
+// --- HANDLERY SYSTEMOWE (LICENCJA I DANE) ---
+
+ipcMain.handle('activate-license', async (event, licenseKey) => {
+    try {
+        const response = await axios.post('http://localhost:3000/api/license/activate', {
+            licenseKey,
+            hwid: HWID
+        });
+        if (response.data.success) {
+            let config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath)) : {};
+            config.licenseKey = licenseKey;
+            fs.writeFileSync(configPath, JSON.stringify(config));
+        }
+        return { success: true, data: response.data };
+    } catch (error) {
+        return { success: false, error: error.response?.data?.error || "Błąd serwera" };
+    }
+});
+
+ipcMain.handle('check-auto-login', async () => {
+    try {
+        if (!fs.existsSync(configPath)) return { success: false };
+        const config = JSON.parse(fs.readFileSync(configPath));
+        if (!config.licenseKey) return { success: false };
+        const res = await axios.post('http://localhost:3000/api/license/activate', {
+            licenseKey: config.licenseKey,
+            hwid: HWID
+        });
+        return { success: res.data.success };
+    } catch (e) { return { success: false }; }
+});
+
+ipcMain.handle('save-ksef-data', (event, { nip, token }) => {
+    try {
+        const encryptedToken = safeStorage.encryptString(token).toString('base64');
+        let config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath)) : {};
+        config.nip = nip;
+        config.token = encryptedToken;
+        fs.writeFileSync(configPath, JSON.stringify(config));
+        return { success: true };
+    } catch (e) { return { success: false }; }
+});
+
+ipcMain.handle('get-ksef-data', () => {
+    try {
+        if (!fs.existsSync(configPath)) return { success: false };
+        const config = JSON.parse(fs.readFileSync(configPath));
+        const decryptedToken = safeStorage.decryptString(Buffer.from(config.token, 'base64'));
+        return { success: true, nip: config.nip, token: decryptedToken };
+    } catch (e) { return { success: false }; }
+});
+
+
+ipcMain.handle('query-invoices', async (event, filters) => {
+    try {
+        const { dateFrom, dateTo, subjectType, contractorName, contractorNip, ksefNumber, invoiceNumber, amountFrom, amountTo, invoiceType, onlyThirdParty } = filters;
+
+        // BŁYSKAWICZNE POBRANIE SESJI
+        const accessToken = await getValidAccessToken();
+
+        let ksefSubject = "Subject1";
+        if (subjectType === "Subject2") ksefSubject = "Subject2";
+        if (subjectType === "Subject3") ksefSubject = "Subject3";
+        if (subjectType === "Authorized") ksefSubject = "Authorized";
+
+        const queryRes = await axios.post(`${BASE_URL}/invoices/query/metadata?offset=0&limit=100`, {
+            subjectType: ksefSubject,
+            dateRange: {
+                dateType: "Invoicing",
+                from: `${dateFrom}T00:00:00.000Z`,
+                to: `${dateTo}T23:59:59.999Z`
+            }
+        }, { headers: { 'Authorization': `Bearer ${accessToken}` } });
+
+        let rawList = queryRes.data.invoices || [];
+
+        let filteredList = rawList.map(item => ({
+            ksefReferenceNumber: item.ksefNumber || "-",
+            invoiceDate: item.issueDate || "-",
+            net: parseFloat(item.netAmount) || 0,
+            gross: parseFloat(item.grossAmount) || 0,
+            sellerName: item.seller?.name || "Nieznany",
+            sellerNip: item.seller?.nip || "---",
+            invoiceNumber: item.invoiceNumber || "-",
+            type: item.invoiceType || "VAT",
+            hasThirdParty: Array.isArray(item.thirdSubjects) && item.thirdSubjects.length > 0
+        })).filter(inv => {
+            const matchKsef = !ksefNumber || inv.ksefReferenceNumber.includes(ksefNumber);
+            const matchInvNum = !invoiceNumber || inv.invoiceNumber.toLowerCase().includes(invoiceNumber.toLowerCase());
+            const matchName = !contractorName || inv.sellerName.toLowerCase().includes(contractorName.toLowerCase());
+            const matchNip = !contractorNip || inv.sellerNip.includes(contractorNip);
+            const matchAmount = inv.gross >= amountFrom && inv.gross <= amountTo;
+            const matchType = invoiceType === "all" || (inv.type && inv.type.toUpperCase() === invoiceType.toUpperCase());
+            const matchThird = !onlyThirdParty || inv.hasThirdParty;
+
+            return matchKsef && matchInvNum && matchName && matchNip && matchAmount && matchType && matchThird;
+        });
+
+        return { success: true, invoiceList: filteredList };
+
+    } catch (error) {
+        console.error("Query Error:", error.message);
+        return { success: false, error: error.message };
+    }
+});
+
+ipcMain.handle('get-invoice-xml', async (event, ksefNumber) => {
+    try {
+        // BŁYSKAWICZNE POBRANIE SESJI
+        const accessToken = await getValidAccessToken();
+
+        const response = await axios.get(`${BASE_URL}/invoices/ksef/${ksefNumber}`, {
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Accept': 'application/xml'
+            }
+        });
+
+        return { success: true, xmlString: response.data };
+    } catch (error) {
+        console.error("Błąd pobierania XML:", error.message);
+        return { success: false, error: error.message };
+    }
+});
+
+ipcMain.handle('download-invoice', async (event, { ksefNumber, type }) => {
+    try {
+        // BŁYSKAWICZNE POBRANIE SESJI
+        const accessToken = await getValidAccessToken();
+
+        const acceptHeader = type === 'pdf' ? 'application/pdf' : 'application/xml';
+        const invoiceRes = await axios.get(`${BASE_URL}/invoices/ksef/${ksefNumber}`, {
+            headers: { 'Authorization': `Bearer ${accessToken}`, 'Accept': acceptHeader },
+            responseType: 'arraybuffer'
+        });
+
+        const extension = type === 'pdf' ? 'pdf' : 'xml';
+        const { filePath } = await dialog.showSaveDialog({
+            title: `Zapisz fakturę ${type.toUpperCase()}`,
+            defaultPath: `faktura-${ksefNumber}.${extension}`,
+            filters: [{ name: type.toUpperCase(), extensions: [extension] }]
+        });
+
+        if (filePath) {
+            fs.writeFileSync(filePath, Buffer.from(invoiceRes.data));
+            return { success: true };
+        }
+        return { success: false, error: "Anulowano zapis" };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+});
+
+// --- CYKL ŻYCIA APLIKACJI ---
+app.whenReady().then(createWindow);
+
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+});
