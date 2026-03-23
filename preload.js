@@ -7,5 +7,9 @@ contextBridge.exposeInMainWorld('api', {
     checkAutoLogin: () => ipcRenderer.invoke('check-auto-login'),
     queryInvoices: (data) => ipcRenderer.invoke('query-invoices', data),
     downloadInvoice: (data) => ipcRenderer.invoke('download-invoice', data),
-    getInvoiceXml: (ksefNumber) => ipcRenderer.invoke('get-invoice-xml', ksefNumber)
+    getInvoiceXml: (ksefNumber) => ipcRenderer.invoke('get-invoice-xml', ksefNumber),
+    bulkDownloadXml: (ksefNumbers) => ipcRenderer.invoke('bulk-download-xml', ksefNumbers),
+    selectFolder: () => ipcRenderer.invoke('select-folder'),
+    savePdfSilently: (data) => ipcRenderer.invoke('save-pdf-silently', data),
+    saveTextFile: (data) => ipcRenderer.invoke('save-text-file', data)
 });

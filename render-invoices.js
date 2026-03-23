@@ -1,0 +1,269 @@
+// render-invoices.js
+
+window.renderInvoices = (invoices) => {
+    const container = document.getElementById('results-container');
+
+    if (invoices && invoices.length > 0) {
+        container.classList.remove('flex', 'items-center', 'justify-center', 'border-dashed', 'text-center', 'p-20');
+        container.classList.add('p-0', 'items-start', 'justify-start', 'block', 'w-full');
+    } else {
+        container.classList.add('flex', 'items-center', 'justify-center', 'border-dashed', 'text-center', 'p-20');
+        container.innerHTML = '<div class="text-slate-400 text-sm">Nie znaleziono faktur dla podanych filtrów.</div>';
+        return;
+    }
+
+    // --- PASEK AKCJI MASOWYCH ---
+    let html = `
+        <div class="w-full bg-slate-50 border border-slate-200 rounded-t-lg p-3 flex justify-between items-center mb-0">
+            <span class="text-xs font-bold text-slate-600">Znaleziono: ${invoices.length} faktur(y)</span>
+            
+            <div id="bulk-actions" class="hidden flex gap-2">
+                <button onclick="downloadSelectedXml()" id="bulk-xml-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
+                    Pobierz XML
+                </button>
+                <button onclick="downloadSelectedPdf()" id="bulk-pdf-btn" class="bg-red-600 hover:bg-red-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
+                    Pobierz PDF
+                </button>
+                
+                <button onclick="downloadSelectedPli()" id="bulk-pli-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
+                    Paczka PLI
+                </button>
+            </div>
+        </div>
+    `;
+
+    // --- TABELA Z CHECKBOXAMI ---
+    html += `
+        <div class="w-full bg-white border border-t-0 border-slate-200 rounded-b-lg overflow-hidden shadow-sm">
+            <table class="w-full text-left text-[11px] table-fixed">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold">
+                    <tr>
+                        <th class="p-4 w-12 text-center">
+                            <input type="checkbox" id="select-all-cb" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
+                        </th>
+                        <th class="p-4 w-1/4 tracking-wider">NR FAKTURY / KSEF</th>
+                        <th class="p-4 tracking-wider w-1/6">DATA / TYP</th>
+                        <th class="p-4 w-1/3 tracking-wider">KONTRAHENT</th>
+                        <th class="p-4 text-right tracking-wider w-1/6">KWOTA BRUTTO</th>
+                        <th class="p-4 text-center tracking-wider w-1/12">AKCJE</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">`;
+
+    invoices.forEach(inv => {
+        html += `
+            <tr class="hover:bg-slate-50/50 transition-colors">
+                <td class="p-4 text-center">
+                    <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
+                </td>
+                <td class="p-4">
+                    <div class="text-blue-600 font-bold text-sm mb-1">${inv.invoiceNumber}</div>
+                    <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
+                </td>
+                <td class="p-4 align-top">
+                    <div class="text-slate-800 font-medium text-sm">${inv.invoiceDate.split('T')[0]}</div>
+                    <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${inv.type}</span>
+                </td>
+                <td class="p-4">
+                    <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1">${inv.sellerName}</div>
+                    <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
+                </td>
+                <td class="p-4 text-right">
+                    <div class="text-green-600 font-black text-sm">${inv.gross} PLN</div>
+                </td>
+                <td class="p-4 text-center">
+                    <div class="flex justify-center gap-2">
+                        <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')" class="border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all shadow-sm">
+                            PDF
+                        </button>
+                    </div>
+                </td>
+            </tr>`;
+    });
+
+    html += `</tbody></table></div>`;
+    container.innerHTML = html;
+
+    // --- LOGIKA ZAZNACZANIA CHECKBOXÓW ---
+    const selectAllCb = document.getElementById('select-all-cb');
+    const rowCbs = document.querySelectorAll('.row-cb');
+
+    // TUTAJ ZMIANA: Szukamy teraz całego diva 'bulk-actions', a nie starego przycisku
+    const bulkActionsContainer = document.getElementById('bulk-actions');
+
+    const toggleBulkButton = () => {
+        const anyChecked = Array.from(rowCbs).some(cb => cb.checked);
+        if (bulkActionsContainer) {
+            // Pokazujemy lub ukrywamy cały kontener z oboma przyciskami
+            bulkActionsContainer.classList.toggle('hidden', !anyChecked);
+        }
+    };
+
+    selectAllCb.addEventListener('change', (e) => {
+        rowCbs.forEach(cb => cb.checked = e.target.checked);
+        toggleBulkButton();
+    });
+
+    rowCbs.forEach(cb => {
+        cb.addEventListener('change', toggleBulkButton);
+    });
+};
+
+// --- FUNKCJA MASOWEGO POBIERANIA XML ---
+window.downloadSelectedXml = async () => {
+    const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
+
+    if (selectedKsefNumbers.length === 0) return;
+
+    const btn = document.getElementById('bulk-download-btn');
+    const originalText = btn.innerText;
+    btn.innerText = "POBIERANIE...";
+    btn.disabled = true;
+
+    // Wysyłamy żądanie do procesu Main
+    const res = await api.bulkDownloadXml(selectedKsefNumbers);
+
+    if (res.success) {
+        alert(`Zakończono sukcesem!\nPobrano i zapisano ${res.count} faktur(y) do folderu:\n${res.folder}`);
+
+        // Opcjonalnie: odznacz checkboxy po udanym pobraniu
+        document.getElementById('select-all-cb').checked = false;
+        document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
+        btn.classList.add('hidden');
+
+    } else if (res.error !== "Anulowano wybór folderu") {
+        alert("Błąd podczas pobierania: " + res.error);
+    }
+
+    btn.innerText = originalText;
+    btn.disabled = false;
+
+
+};
+
+window.downloadSelectedPdf = async () => {
+    const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
+    if (selectedKsefNumbers.length === 0) return;
+
+    // 1. Pytamy o folder przez backend
+    const targetFolder = await api.selectFolder();
+    if (!targetFolder) return; // Jeśli użytkownik kliknął "Anuluj"
+
+    const btn = document.getElementById('bulk-pdf-btn');
+    const originalText = btn.innerText;
+    btn.innerText = "GENEROWANIE...";
+    btn.disabled = true;
+
+    let successCount = 0;
+
+    // 2. Pętla pobierająca XML i generująca PDF w tle
+    for (const ksef of selectedKsefNumbers) {
+        try {
+            // Pobieramy surowy XML cicho w tle
+            const res = await api.getInvoiceXml(ksef);
+
+            if (res.success) {
+                // Generujemy wizualny PDF używając naszej zaktualizowanej funkcji (z flagą true)
+                const pdfResult = await window.generateKsefPdf(res.xmlString, ksef, true);
+
+                // Wysyłamy gotowe bajty do głównego procesu, aby zapisał je na dysku
+                await api.savePdfSilently({
+                    folder: targetFolder,
+                    filename: pdfResult.filename,
+                    base64Data: pdfResult.data
+                });
+                successCount++;
+            }
+        } catch (error) {
+            console.error(`Błąd przy fakturze ${ksef}:`, error);
+        }
+    }
+
+    alert(`Zakończono! Wygenerowano i zapisano ${successCount} plików PDF w folderze:\n${targetFolder}`);
+
+    // Reset przycisków
+    btn.innerText = originalText;
+    btn.disabled = false;
+    document.getElementById('select-all-cb').checked = false;
+    document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
+    document.getElementById('bulk-actions').classList.add('hidden');
+};
+
+// --- FUNKCJA MASOWEGO GENEROWANIA PLI (PRZELEWÓW) ---
+window.downloadSelectedPli = async () => {
+    const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
+    if (selectedKsefNumbers.length === 0) return;
+
+    const btn = document.getElementById('bulk-pli-btn');
+    const originalText = btn.innerText;
+    btn.innerText = "TWORZENIE PLI...";
+    btn.disabled = true;
+
+    let pliContent = "";
+    let skippedCount = 0;
+
+    for (const ksef of selectedKsefNumbers) {
+        try {
+            const res = await api.getInvoiceXml(ksef);
+            if (res.success) {
+                const parser = new DOMParser();
+                const xml = parser.parseFromString(res.xmlString, "text/xml");
+
+                // Helper do szukania tagów (odporny na formaty KSeF)
+                const findVal = (name) => {
+                    const els = xml.getElementsByTagName("*");
+                    for (let i = 0; i < els.length; i++) {
+                        if (els[i].localName === name) return els[i].textContent.trim();
+                    }
+                    return "";
+                };
+
+                const kwotaBrutto = findVal('P_15');
+                const nrFaktury = findVal('P_2');
+                const nrKonta = findVal('NrRB'); // W KSeF numer konta kryje się pod tagiem <NrRB>
+
+                let nazwaOdbiorcy = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`;
+                nazwaOdbiorcy = nazwaOdbiorcy.replace(/&/g, "").replace(/"/g, "").substring(0, 35); // Banki często limitują nazwę do 35 znaków
+
+                // Jeśli faktura nie ma numeru konta, pomijamy ją
+                if (!nrKonta) {
+                    skippedCount++;
+                    continue;
+                }
+
+                // BUDOWANIE LINII PLI (Standardowy uniwersalny układ, zazwyczaj: Konto, Kwota, Odbiorca, Tytuł)
+                // Używamy przecinka dla ułamków (np. 1200,50 zamiast 1200.50), bo polskie systemy bankowe to preferują
+                const kwotaPL = kwotaBrutto.replace('.', ',');
+
+                const line = `"${nrKonta}","${kwotaPL}","${nazwaOdbiorcy}","Zapłata za fakturę ${nrFaktury}"\n`;
+                pliContent += line;
+            }
+        } catch (error) {
+            console.error(`Błąd PLI przy fakturze ${ksef}:`, error);
+        }
+    }
+
+    if (pliContent === "") {
+        alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
+    } else {
+        // Wysyłamy zbudowany tekst do zapisu jako plik
+        const dateStr = new Date().toISOString().split('T')[0];
+        const saveRes = await api.saveTextFile({
+            defaultFilename: `Paczka_Przelewow_${dateStr}.pli`,
+            content: pliContent
+        });
+
+        if (saveRes.success) {
+            const successCount = selectedKsefNumbers.length - skippedCount;
+            let msg = `Pomyślnie wygenerowano plik PLI z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
+            if (skippedCount > 0) {
+                msg += `\n\n(Pominięto ${skippedCount} faktur, które nie miały zdefiniowanego konta bankowego).`;
+            }
+            alert(msg);
+        }
+    }
+
+    // Reset przycisków
+    btn.innerText = originalText;
+    btn.disabled = false;
+};

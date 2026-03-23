@@ -115,7 +115,7 @@ function encryptToken(token, timestamp) {
 
 ipcMain.handle('activate-license', async (event, licenseKey) => {
     try {
-        const response = await axios.post('http://localhost:3000/api/license/activate', {
+        const response = await axios.post('http://192.168.10.249:3000/api/license/activate', {
             licenseKey,
             hwid: HWID
         });
@@ -135,12 +135,16 @@ ipcMain.handle('check-auto-login', async () => {
         if (!fs.existsSync(configPath)) return { success: false };
         const config = JSON.parse(fs.readFileSync(configPath));
         if (!config.licenseKey) return { success: false };
-        const res = await axios.post('http://localhost:3000/api/license/activate', {
+
+        const res = await axios.post('http://192.168.10.249:3000/api/license/verify', {
             licenseKey: config.licenseKey,
             hwid: HWID
         });
+
         return { success: res.data.success };
-    } catch (e) { return { success: false }; }
+    } catch (e) {
+        return { success: false };
+    }
 });
 
 ipcMain.handle('save-ksef-data', (event, { nip, token }) => {
@@ -259,6 +263,49 @@ ipcMain.handle('download-invoice', async (event, { ksefNumber, type }) => {
             return { success: true };
         }
         return { success: false, error: "Anulowano zapis" };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+});
+
+// main.js - gdzieś koło innych ipcMain.handle
+
+// 1. Otwiera okienko wyboru folderu i zwraca ścieżkę
+ipcMain.handle('select-folder', async () => {
+    const { filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
+    return filePaths && filePaths.length > 0 ? filePaths[0] : null;
+});
+
+// 2. Odbiera wygenerowany PDF i zapisuje go cicho na dysku
+ipcMain.handle('save-pdf-silently', async (event, { folder, filename, base64Data }) => {
+    try {
+        const fullPath = path.join(folder, filename);
+        // Konwertuje Base64 z powrotem na plik PDF i zapisuje
+        fs.writeFileSync(fullPath, Buffer.from(base64Data, 'base64'));
+        return { success: true };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+});
+
+// Zapisywanie pliku tekstowego (np. paczki PLI)
+ipcMain.handle('save-text-file', async (event, { defaultFilename, content }) => {
+    try {
+        const { filePath } = await dialog.showSaveDialog({
+            title: 'Zapisz paczkę przelewów',
+            defaultPath: defaultFilename,
+            filters: [
+                { name: 'Plik PLI (MultiCash)', extensions: ['pli'] },
+                { name: 'Wszystkie pliki', extensions: ['*'] }
+            ]
+        });
+
+        if (filePath) {
+            // Większość banków w Polsce preferuje kodowanie UTF-8 lub Windows-1250 dla znaków
+            fs.writeFileSync(filePath, content, 'utf8');
+            return { success: true, path: filePath };
+        }
+        return { success: false, error: 'Anulowano zapis' };
     } catch (error) {
         return { success: false, error: error.message };
     }

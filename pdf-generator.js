@@ -15,7 +15,7 @@ const formatMoney = (value) => {
     return num.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-window.generateKsefPdf = async (xmlString, ksefNumber) => {
+window.generateKsefPdf = async (xmlString, ksefNumber, returnBase64 = false) => {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
     const QRCode = window.QRCode;
@@ -190,6 +190,9 @@ window.generateKsefPdf = async (xmlString, ksefNumber) => {
     // --- KOD QR I STOPKA ---
     const pageHeight = doc.internal.pageSize.height;
     const qrUrl = `https://ksef-demo.mf.gov.pl/web/verify/${ksefNumber}`;
+
+    const safeFilename = `Faktura_${nrFaktury.replace(/[\/\\:*?"<>|]/g, '_')}.pdf`;
+
     try {
         const qrDataUrl = await QRCode.toDataURL(qrUrl, { margin: 1 });
         doc.setDrawColor(220);
@@ -204,6 +207,12 @@ window.generateKsefPdf = async (xmlString, ksefNumber) => {
     } catch (e) {
         console.warn("Nie można wygenerować kodu QR");
     }
-
-    doc.save(`Faktura_${nrFaktury.replace(/\//g, '_')}.pdf`);
+    if (returnBase64) {
+        // Jeśli pobieramy masowo, zwracamy plik jako tekst (pomijając prefiks data:application/pdf...)
+        const dataUri = doc.output('datauristring');
+        return { filename: safeFilename, data: dataUri.split(',')[1] };
+    } else {
+        // Zwykłe kliknięcie "Pobierz PDF"
+        doc.save(safeFilename);
+    }
 };

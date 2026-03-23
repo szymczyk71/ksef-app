@@ -9,6 +9,7 @@
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
 
     <script src="pdf-generator.js"></script>
+    <script src="render-invoices.js"></script>
     <style>
         body { background-color: #f8fafc; }
         .sidebar { background-color: #0f172a; width: 300px; }
@@ -282,85 +283,6 @@
                 searchBtn.disabled = false;
             }
         };
-
-        function renderInvoices(invoices) {
-            const container = document.getElementById('results-container');
-
-            if (invoices && invoices.length > 0) {
-                container.classList.remove('flex', 'items-center', 'justify-center', 'border-dashed', 'text-center', 'p-20');
-                container.classList.add('p-0', 'items-start', 'justify-start', 'block', 'w-full'); // फोर्सेस full width data
-            }
-
-            if (!invoices || invoices.length === 0) {
-                // Jeśli brak wyników, wracamy do "pustego stanu"
-                container.classList.add('flex', 'items-center', 'justify-center', 'border-dashed', 'text-center', 'p-20');
-                container.innerHTML = '<div class="text-slate-400 text-sm">Nie znaleziono faktur dla podanych filtrów.</div>';
-                return;
-            }
-
-            // Nagłówek informacyjny o liczbie faktur
-            let html = `
-        <div class="w-full bg-slate-50 border border-slate-200 rounded-t-lg p-3 text-xs font-bold text-slate-600 mb-0">
-            Znaleziono: ${invoices.length} faktur(y)
-        </div>
-    `;
-
-            // Tabela w dedykowanym kontenerze z obramowaniem - na całej szerokości
-            html += `
-        <div class="w-full bg-white border border-t-0 border-slate-200 rounded-b-lg overflow-hidden shadow-sm">
-            <table class="w-full text-left text-[11px] table-fixed"> <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold">
-                    <tr>
-                        <th class="p-4 w-1/4 tracking-wider">NR FAKTURY / KSEF</th>
-                        <th class="p-4 tracking-wider w-1/6">DATA / TYP</th>
-                        <th class="p-4 w-1/3 tracking-wider">KONTRAHENT</th>
-                        <th class="p-4 text-right tracking-wider w-1/6">KWOTA BRUTTO</th>
-                        <th class="p-4 text-center tracking-wider w-1/12">AKCJE</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">`;
-
-            invoices.forEach(inv => {
-                html += `
-            <tr class="hover:bg-slate-50/50 transition-colors">
-                <td class="p-4">
-                    <div class="text-blue-600 font-bold text-sm mb-1 cursor-pointer hover:underline">${inv.invoiceNumber}</div>
-                    <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
-                </td>
-
-                <td class="p-4 align-top">
-                    <div class="text-slate-800 font-medium text-sm">${inv.invoiceDate.split('T')[0]}</div>
-                    <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200">VAT</span>
-                </td>
-
-                <td class="p-4">
-                    <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1">${inv.sellerName}</div>
-                    <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
-                </td>
-
-                <td class="p-4 text-right">
-                    <div class="text-green-600 font-black text-sm">${inv.net} PLN</div>
-                </td>
-
-                <td class="p-4 text-center">
-                    <div class="flex justify-center gap-2">
-                        <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'xml')"
-                                class="border border-blue-200 text-blue-500 hover:bg-blue-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all">
-                            XML
-                        </button>
-                        <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')"
-                                class="border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all shadow-sm">
-                            PDF
-                        </button>
-                    </div>
-                </td>
-            </tr>`;
-            });
-
-            html += `</tbody></table></div>`;
-
-            // Wstrzykujemy dane
-            container.innerHTML = html;
-        }
 
         // Globalna funkcja pobierania (dostępna dla przycisków w tabeli)
         window.downloadFile = async (ksefNumber, type) => {
