@@ -109,36 +109,54 @@ window.renderInvoices = (invoices) => {
     });
 };
 
-// --- FUNKCJA MASOWEGO POBIERANIA XML ---
-window.downloadSelectedXml = async () => {
-    const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
 
+
+window.downloadSelectedXml = async () => {
+    // 1. Pobieramy numery KSeF z zaznaczonych checkboxów
+    const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
     if (selectedKsefNumbers.length === 0) return;
 
-    const btn = document.getElementById('bulk-download-btn');
+    // 2. Pytamy o folder przez backend
+    const targetFolder = await api.selectFolder();
+    if (!targetFolder) return; // Jeśli użytkownik kliknął "Anuluj"
+
+    // 3. Blokada przycisku (zwróć uwagę na poprawne ID z Twojego HTML-a)
+    const btn = document.getElementById('bulk-xml-btn');
     const originalText = btn.innerText;
     btn.innerText = "POBIERANIE...";
     btn.disabled = true;
 
-    // Wysyłamy żądanie do procesu Main
-    const res = await api.bulkDownloadXml(selectedKsefNumbers);
+    let successCount = 0;
 
-    if (res.success) {
-        alert(`Zakończono sukcesem!\nPobrano i zapisano ${res.count} faktur(y) do folderu:\n${res.folder}`);
+    // 4. Pętla pobierająca i zapisująca XML w tle
+    for (const ksef of selectedKsefNumbers) {
+        try {
+            // Pobieramy surowy XML z backendu
+            const res = await api.getInvoiceXml(ksef);
 
-        // Opcjonalnie: odznacz checkboxy po udanym pobraniu
-        document.getElementById('select-all-cb').checked = false;
-        document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
-        btn.classList.add('hidden');
-
-    } else if (res.error !== "Anulowano wybór folderu") {
-        alert("Błąd podczas pobierania: " + res.error);
+            if (res.success) {
+                // Skoro mamy surowy XML jako tekst (res.xmlString), wysyłamy go do zapisu
+                await api.saveXmlSilently({
+                    folder: targetFolder,
+                    filename: `Faktura_${ksef.replace(/[\/\\:*?"<>|]/g, '_')}.xml`, // bezpieczna nazwa pliku
+                    content: res.xmlString // wysyłamy czysty tekst, a nie Base64 (jak przy PDF)
+                });
+                successCount++;
+            }
+        } catch (error) {
+            console.error(`Błąd przy pobieraniu XML dla faktury ${ksef}:`, error);
+        }
     }
 
+    // 5. Powiadomienie o sukcesie
+    alert(`Zakończono! Pobrano i zapisano ${successCount} plików XML w folderze:\n${targetFolder}`);
+
+    // 6. Reset przycisków i interfejsu (identycznie jak w PDF)
     btn.innerText = originalText;
     btn.disabled = false;
-
-
+    document.getElementById('select-all-cb').checked = false;
+    document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
+    document.getElementById('bulk-actions').classList.add('hidden');
 };
 
 window.downloadSelectedPdf = async () => {

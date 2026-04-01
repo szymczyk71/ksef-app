@@ -115,7 +115,7 @@ function encryptToken(token, timestamp) {
 
 ipcMain.handle('activate-license', async (event, licenseKey) => {
     try {
-        const response = await axios.post('http://192.168.10.249:3000/api/license/activate', {
+        const response = await axios.post('https://ksef-manager-szymons-projects-71d708ee.vercel.app//api/license/activate', {
             licenseKey,
             hwid: HWID
         });
@@ -136,7 +136,7 @@ ipcMain.handle('check-auto-login', async () => {
         const config = JSON.parse(fs.readFileSync(configPath));
         if (!config.licenseKey) return { success: false };
 
-        const res = await axios.post('http://192.168.10.249:3000/api/license/verify', {
+        const res = await axios.post('https://ksef-manager-szymons-projects-71d708ee.vercel.app//api/license/verify', {
             licenseKey: config.licenseKey,
             hwid: HWID
         });
@@ -274,6 +274,18 @@ ipcMain.handle('download-invoice', async (event, { ksefNumber, type }) => {
 ipcMain.handle('select-folder', async () => {
     const { filePaths } = await dialog.showOpenDialog({ properties: ['openDirectory'] });
     return filePaths && filePaths.length > 0 ? filePaths[0] : null;
+});
+
+ipcMain.handle('save-xml-silently', async (event, { folder, filename, content }) => {
+    try {
+        const filePath = path.join(folder, filename);
+        // Zapisujemy plik jako zwykły tekst UTF-8
+        fs.writeFileSync(filePath, content, 'utf8');
+        return { success: true };
+    } catch (error) {
+        console.error("Błąd zapisu XML:", error);
+        return { success: false, error: error.message };
+    }
 });
 
 // 2. Odbiera wygenerowany PDF i zapisuje go cicho na dysku
