@@ -8,7 +8,7 @@ const { machineIdSync } = require('node-machine-id');
 // --- KONFIGURACJA I ŚCIEŻKI ---
 const configPath = path.join(app.getPath('userData'), 'config.json');
 const PUBLIC_KEY_PATH = path.join(__dirname, 'publicKey.pem');
-const BASE_URL = "https://api-demo.ksef.mf.gov.pl/v2";
+const BASE_URL = "https://api.ksef.mf.gov.pl/v2";
 const HWID = machineIdSync();
 
 let mainWindow;
