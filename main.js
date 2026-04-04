@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const axios = require('axios');
@@ -147,6 +147,46 @@ ipcMain.handle('check-auto-login', async () => {
     }
 });
 
+ipcMain.on('print-to-pdf', async (event, data) => {
+    // Tworzymy niewidoczne okno, które posłuży nam jako "drukarka"
+    let printWindow = new BrowserWindow({
+        show: false,
+        webPreferences: { nodeIntegration: false }
+    });
+
+    // Ładujemy wygenerowany przed chwilą kod HTML z KSeF-a
+    await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(data.html)}`);
+
+    try {
+        // Electron generuje z tego prawdziwego PDF-a
+        const pdfBuffer = await printWindow.webContents.printToPDF({
+            printBackground: true,
+            pageSize: 'A4',
+            margin: { top: 0, bottom: 0, left: 0, right: 0 }
+        });
+
+        // Pytamy użytkownika, gdzie chce zapisać plik
+        const { filePath } = await dialog.showSaveDialog({
+            title: 'Zapisz fakturę KSeF',
+            defaultPath: `Faktura_${data.ksefNumber}.pdf`,
+            filters: [{ name: 'Pliki PDF', extensions: ['pdf'] }]
+        });
+
+        if (filePath) {
+            fs.writeFileSync(filePath, pdfBuffer);
+            console.log('Faktura zapisana pomyślnie!');
+            shell.openPath(filePath).catch(err => {
+                console.error("Nie udało się otworzyć pliku:", err);
+            });
+        }
+    } catch (error) {
+        console.error('Błąd podczas drukowania do PDF:', error);
+    } finally {
+        // Sprzątamy po sobie zamykając ukryte okno
+        printWindow.close();
+    }
+});
+
 ipcMain.handle('save-ksef-data', (event, { nip, token }) => {
     try {
         const encryptedToken = safeStorage.encryptString(token).toString('base64');
@@ -289,14 +329,38 @@ ipcMain.handle('save-xml-silently', async (event, { folder, filename, content })
 });
 
 // 2. Odbiera wygenerowany PDF i zapisuje go cicho na dysku
-ipcMain.handle('save-pdf-silently', async (event, { folder, filename, base64Data }) => {
+ipcMain.handle('save-pdf-silently', async (event, data) => {
+    // 1. Tworzymy niewidoczne okno-drukarkę
+    let printWindow = new BrowserWindow({
+        show: false,
+        webPreferences: { nodeIntegration: false }
+    });
+
     try {
-        const fullPath = path.join(folder, filename);
-        // Konwertuje Base64 z powrotem na plik PDF i zapisuje
-        fs.writeFileSync(fullPath, Buffer.from(base64Data, 'base64'));
+        // 2. Ładujemy do niego otrzymany z frontendu kod HTML faktury
+        await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(data.html)}`);
+
+        // 3. Wbudowany silnik Chromium generuje z tego idealny plik PDF
+        const pdfBuffer = await printWindow.webContents.printToPDF({
+            printBackground: true,
+            pageSize: 'A4',
+            margin: { top: 0, bottom: 0, left: 0, right: 0 }
+        });
+
+        // 4. Budujemy bezpieczną nazwę pliku i pełną ścieżkę zapisu
+        const safeFilename = `Faktura_${data.ksefNumber.replace(/[\/\\:*?"<>|]/g, '_')}.pdf`;
+        const fullPath = path.join(data.folderPath, safeFilename);
+
+        // 5. Zapisujemy gotowy plik prosto na dysk
+        fs.writeFileSync(fullPath, pdfBuffer);
         return { success: true };
+
     } catch (error) {
+        console.error('Błąd podczas cichego generowania PDF:', error);
         return { success: false, error: error.message };
+    } finally {
+        // Zawsze sprzątamy i zamykamy ukryte okno
+        printWindow.close();
     }
 });
 

@@ -1,6 +1,8 @@
 // render-invoices.js
 
+
 window.renderInvoices = (invoices) => {
+
     const container = document.getElementById('results-container');
 
     if (invoices && invoices.length > 0) {
@@ -164,7 +166,7 @@ window.downloadSelectedPdf = async () => {
     if (selectedKsefNumbers.length === 0) return;
 
     // 1. Pytamy o folder przez backend
-    const targetFolder = await api.selectFolder();
+    const targetFolder = await window.api.selectFolder();
     if (!targetFolder) return; // Jeśli użytkownik kliknął "Anuluj"
 
     const btn = document.getElementById('bulk-pdf-btn');
@@ -174,23 +176,59 @@ window.downloadSelectedPdf = async () => {
 
     let successCount = 0;
 
+    // Pobieramy arkusz stylów raz na początku
+    let xsltDoc;
+    try {
+        const parser = new DOMParser();
+        const xsltResponse = await fetch('./styl.xsl');
+        const xsltText = await xsltResponse.text();
+        xsltDoc = parser.parseFromString(xsltText, "text/xml");
+    } catch (e) {
+        alert("Błąd ładowania arkusza stylów XSLT.");
+        btn.innerText = originalText;
+        btn.disabled = false;
+        return;
+    }
+
+    const xsltProcessor = new XSLTProcessor();
+    xsltProcessor.importStylesheet(xsltDoc);
+    const parser = new DOMParser();
+
     // 2. Pętla pobierająca XML i generująca PDF w tle
     for (const ksef of selectedKsefNumbers) {
         try {
-            // Pobieramy surowy XML cicho w tle
-            const res = await api.getInvoiceXml(ksef);
+            // Pobieramy surowy XML
+            const res = await window.api.getInvoiceXml(ksef);
 
             if (res.success) {
-                // Generujemy wizualny PDF używając naszej zaktualizowanej funkcji (z flagą true)
-                const pdfResult = await window.generateKsefPdf(res.xmlString, ksef, true);
+                // Konwertujemy XML
+                const xmlDoc = parser.parseFromString(res.xmlString, "text/xml");
+                const resultDocument = xsltProcessor.transformToDocument(xmlDoc);
 
-                // Wysyłamy gotowe bajty do głównego procesu, aby zapisał je na dysku
-                await api.savePdfSilently({
-                    folder: targetFolder,
-                    filename: pdfResult.filename,
-                    base64Data: pdfResult.data
+                // Wstrzykujemy poprawki kosmetyczne (opcjonalnie, z poprzedniej odpowiedzi)
+                const styleElement = resultDocument.createElement('style');
+                styleElement.textContent = `
+                    body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important; font-size: 11px !important; color: #333 !important; }
+                    h1, h2, h3 { color: #2c3e50 !important; }
+                    table { border-collapse: collapse !important; width: 100% !important; margin-bottom: 15px !important; }
+                    th { background-color: #f8f9fa !important; color: #495057 !important; font-weight: 600 !important; border: 1px solid #dee2e6 !important; padding: 8px !important; text-align: left !important; }
+                    td { border: 1px solid #dee2e6 !important; padding: 6px !important; }
+                    .naglowek { background-color: #e9ecef !important; border: none !important; }
+                `;
+                resultDocument.head.appendChild(styleElement);
+
+                const htmlString = new XMLSerializer().serializeToString(resultDocument);
+
+                // Wysyłamy HTML do backendu, aby zapisał go po cichu w wybranym folderze
+                const saveRes = await window.api.savePdfSilently({
+                    html: htmlString,
+                    ksefNumber: ksef,
+                    folderPath: targetFolder
                 });
-                successCount++;
+
+                if (saveRes.success) {
+                    successCount++;
+                }
             }
         } catch (error) {
             console.error(`Błąd przy fakturze ${ksef}:`, error);
