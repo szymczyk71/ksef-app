@@ -11,5 +11,6 @@ contextBridge.exposeInMainWorld('api', {
     saveXmlSilently: (data) => ipcRenderer.invoke('save-xml-silently', data),
     selectFolder: () => ipcRenderer.invoke('select-folder'),
     savePdfSilently: (data) => ipcRenderer.invoke('save-pdf-silently', data),
-    saveTextFile: (data) => ipcRenderer.invoke('save-text-file', data)
+    saveTextFile: (data) => ipcRenderer.invoke('save-text-file', data),
+    printKsefToPdf: (htmlContent, ksefNumber) => ipcRenderer.send('print-to-pdf', { html: htmlContent, ksefNumber: ksefNumber })
 });
