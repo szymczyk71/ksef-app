@@ -158,6 +158,10 @@
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Token KSeF</label>
                 <input id="token-input" type="password" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Numer rachunku</label>
+                <input id="bank-account-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
+            </div>
             <div class="flex gap-3 pt-6">
                 <button id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">Anuluj</button>
                 <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">Zapisz Dane</button>
@@ -197,7 +201,7 @@
             } else { alert(res.error || "Błąd aktywacji"); }
         };
 
-        // --- 3. Ustawienia ---
+// --- 3. Ustawienia ---
         const openSettings = () => settingsModal.classList.remove('hidden');
         if (document.getElementById('open-settings-header')) document.getElementById('open-settings-header').onclick = openSettings;
         if (document.getElementById('settings-btn')) document.getElementById('settings-btn').onclick = openSettings;
@@ -206,19 +210,37 @@
         document.getElementById('save-ksef').onclick = async () => {
             const nip = document.getElementById('nip-input').value.trim();
             const token = document.getElementById('token-input').value.trim();
-            if (!nip || !token) { alert("Uzupełnij dane!"); return; }
-            const res = await api.saveKSeF({ nip, token });
+
+            // POBIERAMY KONTO: Usuwamy z niego wszystkie spacje, by został czysty, 26-cyfrowy ciąg
+            const bankAccount = document.getElementById('bank-account-input').value.replace(/\s+/g, '');
+
+            if (!nip || !token) {
+                alert("Uzupełnij wymagane dane KSeF!");
+                return;
+            }
+
+            // WYSYŁAMY DO BACKENDU paczkę z trzema zmiennymi
+            const res = await window.api.saveKSeF({ nip, token, bankAccount });
+
             if (res.success) {
                 displayNip.innerText = nip;
                 settingsModal.classList.add('hidden');
+            } else {
+                alert("Wystąpił błąd podczas zapisywania ustawień.");
             }
         };
 
         async function loadKsefData() {
-            const data = await api.getKSeFData();
+            const data = await window.api.getKSeFData();
             if (data && data.success) {
                 document.getElementById('nip-input').value = data.nip || '';
                 document.getElementById('token-input').value = data.token || '';
+
+                // ŁADUJEMY KONTO: Jeśli istnieje w bazie, wpisujemy je do pola
+                if (document.getElementById('bank-account-input')) {
+                    document.getElementById('bank-account-input').value = data.bankAccount || '';
+                }
+
                 displayNip.innerText = data.nip || '---';
             }
         }

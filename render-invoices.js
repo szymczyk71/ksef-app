@@ -207,10 +207,21 @@ window.downloadSelectedPdf = async () => {
     document.getElementById('bulk-actions').classList.add('hidden');
 };
 
-// --- FUNKCJA MASOWEGO GENEROWANIA PLI (PRZELEWÓW) ---
 window.downloadSelectedPli = async () => {
     const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
     if (selectedKsefNumbers.length === 0) return;
+
+    // --- NOWOŚĆ: Pobieramy dane nadawcy z zapisanej konfiguracji ---
+    const configData = await window.api.getKSeFData();
+    if (!configData.success || !configData.bankAccount) {
+        alert("Brak numeru konta nadawcy! Przejdź do Ustawień KSeF (Prawy górny róg) i wpisz swój numer konta przed wygenerowaniem paczki PLI.");
+        return;
+    }
+    const rachunekNadawcy = configData.bankAccount;
+    // W systemie KSeF rzadko jest dostępna ładna nazwa Twojej firmy z samego tokena,
+    // więc dla bezpieczeństwa banku wstawiamy NIP (banki to akceptują jako nazwę nadawcy)
+    const nazwaNadawcy = `NIP: ${configData.nip}`;
+    // ---------------------------------------------------------------
 
     const btn = document.getElementById('bulk-pli-btn');
     const originalText = btn.innerText;
@@ -220,40 +231,54 @@ window.downloadSelectedPli = async () => {
     let pliContent = "";
     let skippedCount = 0;
 
+    // Data w formacie RRRRMMDD dla Elixir-0 (dzisiejsza data)
+    const today = new Date();
+    const dataRozliczenia = today.toISOString().split('T')[0].replace(/-/g, ''); // np. 20260405
+
     for (const ksef of selectedKsefNumbers) {
         try {
-            const res = await api.getInvoiceXml(ksef);
+            const res = await window.api.getInvoiceXml(ksef);
             if (res.success) {
                 const parser = new DOMParser();
                 const xml = parser.parseFromString(res.xmlString, "text/xml");
 
-                // Helper do szukania tagów (odporny na formaty KSeF)
+                // Helper do szukania tagów (odporny na zagnieżdżenia KSeF)
                 const findVal = (name) => {
                     const els = xml.getElementsByTagName("*");
                     for (let i = 0; i < els.length; i++) {
-                        if (els[i].localName === name) return els[i].textContent.trim();
+                        // KSeF dodaje prefixy do tagów, np. <tns:P_15>, szukamy po nazwie lokalnej
+                        if (els[i].localName === name || els[i].nodeName.endsWith(`:${name}`)) {
+                            return els[i].textContent.trim();
+                        }
                     }
                     return "";
                 };
 
-                const kwotaBrutto = findVal('P_15');
+                // --- WYCIĄGANIE DANYCH Z XML ---
+                const kwotaBruttoZl = findVal('P_15');
                 const nrFaktury = findVal('P_2');
-                const nrKonta = findVal('NrRB'); // W KSeF numer konta kryje się pod tagiem <NrRB>
+                const rachunekOdbiorcy = findVal('NrRB');
 
-                let nazwaOdbiorcy = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`;
-                nazwaOdbiorcy = nazwaOdbiorcy.replace(/&/g, "").replace(/"/g, "").substring(0, 35); // Banki często limitują nazwę do 35 znaków
-
-                // Jeśli faktura nie ma numeru konta, pomijamy ją
-                if (!nrKonta) {
+                // Jeśli brak konta, pomijamy fakturę
+                if (!rachunekOdbiorcy) {
                     skippedCount++;
                     continue;
                 }
 
-                // BUDOWANIE LINII PLI (Standardowy uniwersalny układ, zazwyczaj: Konto, Kwota, Odbiorca, Tytuł)
-                // Używamy przecinka dla ułamków (np. 1200,50 zamiast 1200.50), bo polskie systemy bankowe to preferują
-                const kwotaPL = kwotaBrutto.replace('.', ',');
+                // Formatowanie kwoty: Elixir wymaga groszy jako liczby całkowitej (np. 1200.50 PLN -> 120050)
+                const kwotaGrosze = Math.round(parseFloat(kwotaBruttoZl) * 100);
 
-                const line = `"${nrKonta}","${kwotaPL}","${nazwaOdbiorcy}","Zapłata za fakturę ${nrFaktury}"\n`;
+                // Formatowanie nazwy Odbiorcy: Maksymalnie 2 wiersze po 35 znaków, my bierzemy 35 dla bezpieczeństwa
+                let nazwaOdb = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`;
+                nazwaOdb = nazwaOdb.replace(/"/g, "'").substring(0, 35); // Zamieniamy " na ' żeby nie psuć składni CSV
+
+                // Tytuł przelewu
+                const tytul = `Zapłata za fakturę ${nrFaktury}`.substring(0, 35);
+
+                // --- BUDOWA LINII ELIXIR-0 ---
+                // Struktura: TypOperacji(110), DataRozliczenia, KwotaGrosze, RachunekNadawcy, "NazwaNadawcy", RachunekOdbiorcy, "NazwaOdbiorcy", "TytulPrzelewu"
+                const line = `110,${dataRozliczenia},${kwotaGrosze},${rachunekNadawcy},"${nazwaNadawcy}",${rachunekOdbiorcy},"${nazwaOdb}","${tytul}"\n`;
+
                 pliContent += line;
             }
         } catch (error) {
@@ -264,16 +289,16 @@ window.downloadSelectedPli = async () => {
     if (pliContent === "") {
         alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
     } else {
-        // Wysyłamy zbudowany tekst do zapisu jako plik
-        const dateStr = new Date().toISOString().split('T')[0];
-        const saveRes = await api.saveTextFile({
+        // Zapisujemy plik używając kodowania Windows-1250 (standard bankowy)
+        const dateStr = today.toISOString().split('T')[0];
+        const saveRes = await window.api.saveTextFile({
             defaultFilename: `Paczka_Przelewow_${dateStr}.pli`,
             content: pliContent
         });
 
         if (saveRes.success) {
             const successCount = selectedKsefNumbers.length - skippedCount;
-            let msg = `Pomyślnie wygenerowano plik PLI z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
+            let msg = `Pomyślnie wygenerowano plik ELIXIR-0 z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
             if (skippedCount > 0) {
                 msg += `\n\n(Pominięto ${skippedCount} faktur, które nie miały zdefiniowanego konta bankowego).`;
             }
@@ -281,7 +306,7 @@ window.downloadSelectedPli = async () => {
         }
     }
 
-    // Reset przycisków
+    // Reset UI
     btn.innerText = originalText;
     btn.disabled = false;
 };
