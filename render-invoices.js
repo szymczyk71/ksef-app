@@ -249,17 +249,15 @@ window.downloadSelectedPli = async () => {
     const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
     if (selectedKsefNumbers.length === 0) return;
 
-    // --- NOWOŚĆ: Pobieramy dane nadawcy z zapisanej konfiguracji ---
+    //Pobieramy dane nadawcy z zapisanej konfiguracji ---
     const configData = await window.api.getKSeFData();
     if (!configData.success || !configData.bankAccount) {
-        alert("Brak numeru konta nadawcy! Przejdź do Ustawień KSeF (Prawy górny róg) i wpisz swój numer konta przed wygenerowaniem paczki PLI.");
+        alert("Brak numeru konta nadawcy! Przejdź do Ustawień i wpisz swój numer konta przed wygenerowaniem paczki PLI.");
         return;
     }
+
     const rachunekNadawcy = configData.bankAccount;
-    // W systemie KSeF rzadko jest dostępna ładna nazwa Twojej firmy z samego tokena,
-    // więc dla bezpieczeństwa banku wstawiamy NIP (banki to akceptują jako nazwę nadawcy)
-    const nazwaNadawcy = `NIP: ${configData.nip}`;
-    // ---------------------------------------------------------------
+    const nazwaNadawcy = "";
 
     const btn = document.getElementById('bulk-pli-btn');
     const originalText = btn.innerText;
@@ -314,7 +312,7 @@ window.downloadSelectedPli = async () => {
                 const tytul = `Zapłata za fakturę ${nrFaktury}`.substring(0, 35);
 
                 // --- BUDOWA LINII ELIXIR-0 ---
-                // Struktura: TypOperacji(110), DataRozliczenia, KwotaGrosze, RachunekNadawcy, "NazwaNadawcy", RachunekOdbiorcy, "NazwaOdbiorcy", "TytulPrzelewu"
+                // Struktura: TypOperacji(110), DataRozliczenia, KwotaGrosze, RachunekNadawcy(to mozemy wykasowac), "NazwaNadawcy", RachunekOdbiorcy, "NazwaOdbiorcy", "TytulPrzelewu"
                 const line = `110,${dataRozliczenia},${kwotaGrosze},${rachunekNadawcy},"${nazwaNadawcy}",${rachunekOdbiorcy},"${nazwaOdb}","${tytul}"\n`;
 
                 pliContent += line;
