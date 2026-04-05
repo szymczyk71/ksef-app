@@ -348,7 +348,7 @@ ipcMain.handle('save-pdf-silently', async (event, data) => {
         });
 
         // 4. Budujemy bezpieczną nazwę pliku i pełną ścieżkę zapisu
-        const safeFilename = `Faktura_${data.ksefNumber.replace(/[\/\\:*?"<>|]/g, '_')}.pdf`;
+        const safeFilename = `Faktura_${data.ksefNumber.git (/[\/\\:*?"<>|]/g, '_')}.pdf`;
         const fullPath = path.join(data.folderPath, safeFilename);
 
         // 5. Zapisujemy gotowy plik prosto na dysk
