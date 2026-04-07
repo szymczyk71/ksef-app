@@ -4,12 +4,14 @@ const fs = require('fs');
 const axios = require('axios');
 const forge = require('node-forge');
 const { machineIdSync } = require('node-machine-id');
+const iconv = require('iconv-lite');
 
 // --- KONFIGURACJA I ŚCIEŻKI ---
 const configPath = path.join(app.getPath('userData'), 'config.json');
 const PUBLIC_KEY_PATH = path.join(__dirname, 'publicKey.pem');
 const BASE_URL = "https://api.ksef.mf.gov.pl/v2";
 const HWID = machineIdSync();
+const historyPath = path.join(app.getPath('userData'), 'history.json');
 
 let mainWindow;
 
@@ -221,7 +223,6 @@ ipcMain.handle('query-invoices', async (event, filters) => {
     try {
         const { dateFrom, dateTo, subjectType, contractorName, contractorNip, ksefNumber, invoiceNumber, amountFrom, amountTo, invoiceType, onlyThirdParty } = filters;
 
-        // BŁYSKAWICZNE POBRANIE SESJI
         const accessToken = await getValidAccessToken();
 
         let ksefSubject = "Subject1";
@@ -229,24 +230,57 @@ ipcMain.handle('query-invoices', async (event, filters) => {
         if (subjectType === "Subject3") ksefSubject = "Subject3";
         if (subjectType === "Authorized") ksefSubject = "Authorized";
 
-        const queryRes = await axios.post(`${BASE_URL}/invoices/query/metadata?offset=0&limit=100`, {
-            subjectType: ksefSubject,
-            dateRange: {
-                dateType: "Invoicing",
-                from: `${dateFrom}T00:00:00.000Z`,
-                to: `${dateTo}T23:59:59.999Z`
+        const requestData = {
+            "subjectType": ksefSubject,
+            "dateRange": {
+                "dateType": "Issue", // Szukamy po dacie wystawienia
+                "from": `${dateFrom}T00:00:00Z`,
+                "to": `${dateTo}T23:59:59Z`
             }
-        }, { headers: { 'Authorization': `Bearer ${accessToken}` } });
+        };
 
-        let rawList = queryRes.data.invoices || [];
+        // Zmienne do obsługi stronicowania (paginacji)
+        let allInvoices = [];
+        let pageOffset = 0;
+        const pageSize = 100;
+        let hasMore = true; // Flaga mówiąca czy mamy pytać o kolejną stronę
 
-        let filteredList = rawList.map(item => ({
+        // Pętla pobierająca faktury paczka po paczce (po 100 sztuk)
+        while (hasMore) {
+            const url = `${BASE_URL}/invoices/query/metadata?pageOffset=${pageOffset}&pageSize=${pageSize}`;
+
+            const queryRes = await axios.post(url, requestData, {
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            // 1. Wyciągamy faktury z tej konkretnej strony
+            const currentList = queryRes.data.invoices || [];
+
+            // 2. Dodajemy je do naszej wielkiej listy wszystkich faktur
+            allInvoices = allInvoices.concat(currentList);
+
+            // 3. Sprawdzamy w odpowiedzi serwera KSeF, czy są jeszcze kolejne faktury
+            if (queryRes.data.hasMore) {
+                // Jeśli serwer mówi "jest więcej", to każemy skryptowi pobrać następną stronę
+                pageOffset++;
+            } else {
+                // Jeśli serwer mówi "to wszystko", przerywamy pętlę
+                hasMore = false;
+            }
+        }
+
+        // --- FILTROWANIE PO STRONIE APLIKACJI ---
+        // Teraz filtrujemy naszą zebraną paczkę faktur (allInvoices) według ustawień klienta
+        let filteredList = allInvoices.map(item => ({
             ksefReferenceNumber: item.ksefNumber || "-",
-            invoiceDate: item.issueDate || "-",
+            invoiceDate: item.issueDate || item.invoicingDate || "-",
             net: parseFloat(item.netAmount) || 0,
             gross: parseFloat(item.grossAmount) || 0,
-            sellerName: item.seller?.name || "Nieznany",
-            sellerNip: item.seller?.nip || "---",
+            sellerName: item.subjectBy?.name || item.seller?.name || "Nieznany",
+            sellerNip: item.subjectBy?.nip || item.seller?.nip || "---",
             invoiceNumber: item.invoiceNumber || "-",
             type: item.invoiceType || "VAT",
             hasThirdParty: Array.isArray(item.thirdSubjects) && item.thirdSubjects.length > 0
@@ -265,8 +299,29 @@ ipcMain.handle('query-invoices', async (event, filters) => {
         return { success: true, invoiceList: filteredList };
 
     } catch (error) {
-        console.error("Query Error:", error.message);
-        return { success: false, error: error.message };
+        // --- PRZECHWYTYWANIE BŁĘDU 429 (TOO MANY REQUESTS) ---
+        if (error.response && error.response.status === 429) {
+            const errorData = error.response.data;
+            let blockMessage = "Przekroczono limit zapytań do KSeF.";
+
+            // Szukamy w odpowiedzi z KSeF dokładnego czasu blokady
+            if (errorData?.status?.details && errorData.status.details.length > 0) {
+                // details[0] to zazwyczaj: "Przekroczono limit... Spróbuj ponownie po X minutach..."
+                blockMessage = errorData.status.details[0];
+            }
+
+            console.warn("KSeF Rate Limit Hit:", blockMessage);
+            return {
+                success: false,
+                error: `Ministerstwo Finansów tymczasowo zablokowało pobieranie.\n\n${blockMessage}`
+            };
+        }
+
+        // --- STANDARDOWE BŁĘDY ---
+        const errorMsg = error.response?.data?.status?.description || error.message;
+        console.error("Query Error:", error.response?.data || error.message);
+
+        return { success: false, error: `Błąd komunikacji z serwerem MF:\n${errorMsg}` };
     }
 });
 
@@ -386,6 +441,7 @@ ipcMain.handle('save-text-file', async (event, { defaultFilename, content }) => 
         });
 
         if (filePath) {
+            const encodedBuffer = iconv.encode(content, 'win1250');
             // Większość banków w Polsce preferuje kodowanie UTF-8 lub Windows-1250 dla znaków
             fs.writeFileSync(filePath, content, 'utf8');
             return { success: true, path: filePath };
@@ -393,6 +449,36 @@ ipcMain.handle('save-text-file', async (event, { defaultFilename, content }) => 
         return { success: false, error: 'Anulowano zapis' };
     } catch (error) {
         return { success: false, error: error.message };
+    }
+});
+
+ipcMain.handle('get-exported-pli', () => {
+    try {
+        if (!fs.existsSync(historyPath)) return { success: true, exported: [] };
+        const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+        return { success: true, exported: history.exportedPli || [] };
+    } catch (e) {
+        return { success: false, exported: [] };
+    }
+});
+
+ipcMain.handle('mark-exported-pli', (event, ksefNumbers) => {
+    try {
+        let history = { exportedPli: [] };
+        if (fs.existsSync(historyPath)) {
+            history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+        }
+        if (!history.exportedPli) history.exportedPli = [];
+
+        // Dodajemy nowe numery, pilnując by się nie dublowały
+        ksefNumbers.forEach(num => {
+            if (!history.exportedPli.includes(num)) history.exportedPli.push(num);
+        });
+
+        fs.writeFileSync(historyPath, JSON.stringify(history), 'utf8');
+        return { success: true };
+    } catch (e) {
+        return { success: false };
     }
 });
 

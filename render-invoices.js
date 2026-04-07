@@ -1,8 +1,6 @@
 // render-invoices.js
 
-
-window.renderInvoices = (invoices) => {
-
+window.renderInvoices = async (invoices) => { // <--- ZMIANA: Dodano 'async'
     const container = document.getElementById('results-container');
 
     if (invoices && invoices.length > 0) {
@@ -13,6 +11,10 @@ window.renderInvoices = (invoices) => {
         container.innerHTML = '<div class="text-slate-400 text-sm">Nie znaleziono faktur dla podanych filtrów.</div>';
         return;
     }
+
+    // --- POBIERANIE HISTORII PLI (KROK 3) ---
+    const exportedRes = await window.api.getExportedPli();
+    const exportedPliList = exportedRes.success ? exportedRes.exported : [];
 
     // --- PASEK AKCJI MASOWYCH ---
     let html = `
@@ -53,13 +55,22 @@ window.renderInvoices = (invoices) => {
                 <tbody class="divide-y divide-slate-100">`;
 
     invoices.forEach(inv => {
+        // --- LOGIKA ETYKIETY PLI (KROK 3) ---
+        const isExported = exportedPliList.includes(inv.ksefReferenceNumber);
+        // Etykieta korzysta z klas Tailwind, żeby pasować do Twojego interfejsu
+        const pliBadge = isExported
+            ? `<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider whitespace-nowrap">W PLI</span>`
+            : '';
+
         html += `
             <tr class="hover:bg-slate-50/50 transition-colors">
                 <td class="p-4 text-center">
                     <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
                 </td>
                 <td class="p-4">
-                    <div class="text-blue-600 font-bold text-sm mb-1">${inv.invoiceNumber}</div>
+                    <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
+                        ${inv.invoiceNumber} ${pliBadge}
+                    </div>
                     <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
                 </td>
                 <td class="p-4 align-top">
@@ -85,6 +96,7 @@ window.renderInvoices = (invoices) => {
 
     html += `</tbody></table></div>`;
     container.innerHTML = html;
+
 
     // --- LOGIKA ZAZNACZANIA CHECKBOXÓW ---
     const selectAllCb = document.getElementById('select-all-cb');
@@ -265,6 +277,9 @@ window.downloadSelectedPli = async () => {
     let pliContent = "";
     let skippedCount = 0;
 
+    // NOWE: Tablica do śledzenia tylko TYCH faktur, które faktycznie trafiły do pliku
+    let exportedKsefNumbers = [];
+
     // Data (do zapisu pliku i do rekordu Elixir)
     const today = new Date();
     const dataRozliczenia = today.toISOString().split('T')[0].replace(/-/g, ''); // np. 20260405
@@ -309,13 +324,11 @@ window.downloadSelectedPli = async () => {
                 const sorterNadawcy = rachNadawcyClean.substring(2, 10);
                 const sorterOdbiorcy = rachOdbiorcyClean.substring(2, 10);
 
-                // Budowa adresu ODBIORCY
                 const linia1Odb = nazwaOdb.replace(/\|/g, "").replace(/"/g, "'").substring(0, 35);
                 const linia2Odb = `${ulica} ${nrDomu}`.replace(/\|/g, "").trim().substring(0, 35);
                 const linia3Odb = `${kod} ${miasto}`.replace(/\|/g, "").trim().substring(0, 35);
                 const poleOdbiorcy = `"${linia1Odb}|${linia2Odb}|${linia3Odb}|"`;
 
-                // Budowa adresu NADAWCY (Twojej firmy)
                 const wpisanaNazwa = configData.companyName || `NIP: ${configData.nip}`;
                 const wpisanyAdres = configData.companyAddress || "";
 
@@ -334,6 +347,9 @@ window.downloadSelectedPli = async () => {
                 const line = `110,${dataRozliczenia},${kwotaGrosze},${sorterNadawcy},0,"${rachNadawcyClean}","${rachOdbiorcyClean}",${poleNadawcy},${poleOdbiorcy},0,${sorterOdbiorcy},"${bezpiecznyTytul}|||","","","51","${Date.now()}"\n`;
 
                 pliContent += line;
+
+                // NOWE: Rejestrujemy fakturę jako pomyślnie dodaną do PLI
+                exportedKsefNumbers.push(ksef);
             }
         } catch (error) {
             console.error(`Błąd PLI przy fakturze ${ksef}:`, error);
@@ -351,12 +367,25 @@ window.downloadSelectedPli = async () => {
         });
 
         if (saveRes.success) {
-            const successCount = selectedKsefNumbers.length - skippedCount;
+            const successCount = exportedKsefNumbers.length; // Zmieniono na naszą nową tablicę
+
+            // --- NOWE: Zapisujemy do lokalnej historii pobrane numery ---
+            await window.api.markExportedPli(exportedKsefNumbers);
+
             let msg = `Pomyślnie wygenerowano plik ELIXIR-0 z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
             if (skippedCount > 0) {
                 msg += `\n\n(Pominięto ${skippedCount} faktur, które nie miały zdefiniowanego konta bankowego).`;
             }
             alert(msg);
+
+            // --- NOWE: Przeładowujemy widok ---
+            // Symulujemy kliknięcie przycisku "WYSZUKAJ FAKTURY", żeby etykiety "W PLI" od razu wskoczyły na ekran
+            const searchBtn = document.querySelector('button[onclick="performSearch()"]') || document.getElementById('search-btn');
+            if (searchBtn) {
+                searchBtn.click();
+            } else {
+                console.log("Aby zobaczyć zaktualizowane etykiety PLI, odśwież wyniki wyszukiwania.");
+            }
         }
     }
 
