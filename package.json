@@ -5,7 +5,9 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win"
+    "build": "electron-builder",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac"
   },
   "build": {
     "appId": "com.twojanazwa.ksefmanager",
@@ -16,10 +18,21 @@
     "win": {
       "target": "nsis"
     },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.finance"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
+    },
+    "dmg": {
+      "title": "Zainstaluj KSeF Manager",
+      "window": {
+        "width": 540,
+        "height": 380
+      }
     }
   },
   "devDependencies": {

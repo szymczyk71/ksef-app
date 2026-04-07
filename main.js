@@ -187,13 +187,14 @@ ipcMain.on('print-to-pdf', async (event, data) => {
     }
 });
 
-ipcMain.handle('save-ksef-data', (event, { nip, token, bankAccount }) => {
+ipcMain.handle('save-ksef-data', (event, { nip, token, bankAccount, companyName }) => {
     try {
         const encryptedToken = safeStorage.encryptString(token).toString('base64');
         let config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath)) : {};
         config.nip = nip;
         config.token = encryptedToken;
-        config.bankAccount = bankAccount; // Zapisujemy nowe pole
+        config.bankAccount = bankAccount;
+        config.companyName = companyName;
         fs.writeFileSync(configPath, JSON.stringify(config));
         return { success: true };
     } catch (e) { return { success: false }; }
@@ -209,7 +210,8 @@ ipcMain.handle('get-ksef-data', () => {
             success: true,
             nip: config.nip,
             token: decryptedToken,
-            bankAccount: config.bankAccount || "" // Zwracamy konto (lub puste, jeśli to stare dane)
+            bankAccount: config.bankAccount || "",
+            companyName: config.companyName
         };
     } catch (e) { return { success: false }; }
 });

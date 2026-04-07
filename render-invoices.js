@@ -240,6 +240,7 @@ window.downloadSelectedPdf = async () => {
     // Reset przycisków
     btn.innerText = originalText;
     btn.disabled = false;
+
     document.getElementById('select-all-cb').checked = false;
     document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
     document.getElementById('bulk-actions').classList.add('hidden');
@@ -249,15 +250,12 @@ window.downloadSelectedPli = async () => {
     const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
     if (selectedKsefNumbers.length === 0) return;
 
-    //Pobieramy dane nadawcy z zapisanej konfiguracji ---
+    // --- Pobieramy dane nadawcy z zapisanej konfiguracji ---
     const configData = await window.api.getKSeFData();
     if (!configData.success || !configData.bankAccount) {
         alert("Brak numeru konta nadawcy! Przejdź do Ustawień i wpisz swój numer konta przed wygenerowaniem paczki PLI.");
         return;
     }
-
-    const rachunekNadawcy = configData.bankAccount;
-    const nazwaNadawcy = "";
 
     const btn = document.getElementById('bulk-pli-btn');
     const originalText = btn.innerText;
@@ -267,7 +265,7 @@ window.downloadSelectedPli = async () => {
     let pliContent = "";
     let skippedCount = 0;
 
-    // Data w formacie RRRRMMDD dla Elixir-0 (dzisiejsza data)
+    // Data (do zapisu pliku i do rekordu Elixir)
     const today = new Date();
     const dataRozliczenia = today.toISOString().split('T')[0].replace(/-/g, ''); // np. 20260405
 
@@ -278,14 +276,10 @@ window.downloadSelectedPli = async () => {
                 const parser = new DOMParser();
                 const xml = parser.parseFromString(res.xmlString, "text/xml");
 
-                // Helper do szukania tagów (odporny na zagnieżdżenia KSeF)
                 const findVal = (name) => {
                     const els = xml.getElementsByTagName("*");
                     for (let i = 0; i < els.length; i++) {
-                        // KSeF dodaje prefixy do tagów, np. <tns:P_15>, szukamy po nazwie lokalnej
-                        if (els[i].localName === name || els[i].nodeName.endsWith(`:${name}`)) {
-                            return els[i].textContent.trim();
-                        }
+                        if (els[i].localName === name || els[i].nodeName.endsWith(`:${name}`)) return els[i].textContent.trim();
                     }
                     return "";
                 };
@@ -295,25 +289,49 @@ window.downloadSelectedPli = async () => {
                 const nrFaktury = findVal('P_2');
                 const rachunekOdbiorcy = findVal('NrRB');
 
-                // Jeśli brak konta, pomijamy fakturę
+                // Jeśli brak konta, pomijamy fakturę i zwiększamy licznik
                 if (!rachunekOdbiorcy) {
                     skippedCount++;
                     continue;
                 }
 
-                // Formatowanie kwoty: Elixir wymaga groszy jako liczby całkowitej (np. 1200.50 PLN -> 120050)
                 const kwotaGrosze = Math.round(parseFloat(kwotaBruttoZl) * 100);
+                const nazwaOdb = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`;
+                const ulica = findVal('Ulica');
+                const nrDomu = findVal('NrDomu');
+                const kod = findVal('KodPocztowy');
+                const miasto = findVal('Miejscowosc');
 
-                // Formatowanie nazwy Odbiorcy: Maksymalnie 2 wiersze po 35 znaków, my bierzemy 35 dla bezpieczeństwa
-                let nazwaOdb = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`;
-                nazwaOdb = nazwaOdb.replace(/"/g, "'").substring(0, 35); // Zamieniamy " na ' żeby nie psuć składni CSV
+                // --- CZYSZCZENIE I PRZYGOTOWANIE DANYCH ---
+                const rachNadawcyClean = configData.bankAccount.replace(/[^0-9]/g, '');
+                const rachOdbiorcyClean = rachunekOdbiorcy.replace(/[^0-9]/g, '');
 
-                // Tytuł przelewu
-                const tytul = `Zapłata za fakturę ${nrFaktury}`.substring(0, 35);
+                const sorterNadawcy = rachNadawcyClean.substring(2, 10);
+                const sorterOdbiorcy = rachOdbiorcyClean.substring(2, 10);
 
-                // --- BUDOWA LINII ELIXIR-0 ---
-                // Struktura: TypOperacji(110), DataRozliczenia, KwotaGrosze, RachunekNadawcy(to mozemy wykasowac), "NazwaNadawcy", RachunekOdbiorcy, "NazwaOdbiorcy", "TytulPrzelewu"
-                const line = `110,${dataRozliczenia},${kwotaGrosze},${rachunekNadawcy},"${nazwaNadawcy}",${rachunekOdbiorcy},"${nazwaOdb}","${tytul}"\n`;
+                // Budowa adresu ODBIORCY
+                const linia1Odb = nazwaOdb.replace(/\|/g, "").replace(/"/g, "'").substring(0, 35);
+                const linia2Odb = `${ulica} ${nrDomu}`.replace(/\|/g, "").trim().substring(0, 35);
+                const linia3Odb = `${kod} ${miasto}`.replace(/\|/g, "").trim().substring(0, 35);
+                const poleOdbiorcy = `"${linia1Odb}|${linia2Odb}|${linia3Odb}|"`;
+
+                // Budowa adresu NADAWCY (Twojej firmy)
+                const wpisanaNazwa = configData.companyName || `NIP: ${configData.nip}`;
+                const wpisanyAdres = configData.companyAddress || "";
+
+                let linieNadawcy = [wpisanaNazwa.substring(0, 35), "", "", ""];
+                if (wpisanyAdres) {
+                    let czesciAdresu = wpisanyAdres.split('|').map(czesc => czesc.trim());
+                    if (czesciAdresu[0]) linieNadawcy[1] = czesciAdresu[0].substring(0, 35);
+                    if (czesciAdresu[1]) linieNadawcy[2] = czesciAdresu[1].substring(0, 35);
+                    if (czesciAdresu[2]) linieNadawcy[3] = czesciAdresu[2].substring(0, 35);
+                }
+                const poleNadawcy = `"${linieNadawcy[0]}|${linieNadawcy[1]}|${linieNadawcy[2]}|${linieNadawcy[3]}"`;
+
+                const bezpiecznyTytul = `Zapłata za fakturę ${nrFaktury}`.replace(/\|/g, "").replace(/"/g, "'").substring(0, 35);
+
+                // --- BUDOWA 16-POLOWEGO REKORDU ELIXIR-0 ---
+                const line = `110,${dataRozliczenia},${kwotaGrosze},${sorterNadawcy},0,"${rachNadawcyClean}","${rachOdbiorcyClean}",${poleNadawcy},${poleOdbiorcy},0,${sorterOdbiorcy},"${bezpiecznyTytul}|||","","","51","${Date.now()}"\n`;
 
                 pliContent += line;
             }
@@ -322,10 +340,10 @@ window.downloadSelectedPli = async () => {
         }
     }
 
+    // --- ZAPISYWANIE I KOMUNIKATY ---
     if (pliContent === "") {
         alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
     } else {
-        // Zapisujemy plik używając kodowania Windows-1250 (standard bankowy)
         const dateStr = today.toISOString().split('T')[0];
         const saveRes = await window.api.saveTextFile({
             defaultFilename: `Paczka_Przelewow_${dateStr}.pli`,

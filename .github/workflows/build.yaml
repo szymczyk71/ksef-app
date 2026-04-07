@@ -1,0 +1,46 @@
+name: Build KSeF Installers
+
+# Uruchamia się automatycznie po wysłaniu kodu, albo ręcznie z panelu
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    # Serwery odpalą tę pracę podwójnie: raz na Windowsie, raz na Macu
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Pobieranie kodu
+        uses: actions/checkout@v4
+
+      - name: Instalacja Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Instalacja paczek NPM
+        run: npm install
+
+      # Skrypt dla Windowsa (wykona się tylko na wirtualnym Windowsie)
+      - name: Budowanie (.exe)
+        if: matrix.os == 'windows-latest'
+        run: npm run build:win
+
+      # Skrypt dla Maca (wykona się tylko na wirtualnym Macu)
+      - name: Budowanie (.dmg)
+        if: matrix.os == 'macos-latest'
+        run: npm run build:mac
+
+      # Zapakowanie gotowych instalatorów, żebyś mógł je pobrać
+      - name: Zapisywanie gotowych plików
+        uses: actions/upload-artifact@v4
+        with:
+          name: KSeF-Installer-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg

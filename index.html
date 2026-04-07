@@ -162,6 +162,10 @@
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Numer rachunku</label>
                 <input id="bank-account-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Nazwa firmy</label>
+                <input id="company-name-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
+            </div>
             <div class="flex gap-3 pt-6">
                 <button id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">Anuluj</button>
                 <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">Zapisz Dane</button>
@@ -210,17 +214,23 @@
         document.getElementById('save-ksef').onclick = async () => {
             const nip = document.getElementById('nip-input').value.trim();
             const token = document.getElementById('token-input').value.trim();
-
-            // POBIERAMY KONTO: Usuwamy z niego wszystkie spacje, by został czysty, 26-cyfrowy ciąg
             const bankAccount = document.getElementById('bank-account-input').value.replace(/\s+/g, '');
 
+            // POBIERAMY NOWE POLA
+            const companyName = document.getElementById('company-name-input').value.trim();
+
             if (!nip || !token) {
-                alert("Uzupełnij wymagane dane KSeF!");
+                alert("Uzupełnij wymagane dane KSeF (NIP i Token) w Ustawieniach!");
                 return;
             }
 
-            // WYSYŁAMY DO BACKENDU paczkę z trzema zmiennymi
-            const res = await window.api.saveKSeF({ nip, token, bankAccount });
+            // WYSYŁAMY WSZYSTKO DO BACKENDU
+            const res = await window.api.saveKSeF({
+                nip,
+                token,
+                bankAccount,
+                companyName,
+            });
 
             if (res.success) {
                 displayNip.innerText = nip;
@@ -236,9 +246,13 @@
                 document.getElementById('nip-input').value = data.nip || '';
                 document.getElementById('token-input').value = data.token || '';
 
-                // ŁADUJEMY KONTO: Jeśli istnieje w bazie, wpisujemy je do pola
                 if (document.getElementById('bank-account-input')) {
                     document.getElementById('bank-account-input').value = data.bankAccount || '';
+                }
+
+                // ŁADUJEMY NOWE POLA DO WIDOKU
+                if (document.getElementById('company-name-input')) {
+                    document.getElementById('company-name-input').value = data.companyName || '';
                 }
 
                 displayNip.innerText = data.nip || '---';
