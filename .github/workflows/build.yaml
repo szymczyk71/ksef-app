@@ -34,6 +34,8 @@ jobs:
       # Skrypt dla Maca (wykona się tylko na wirtualnym Macu)
       - name: Budowanie (.dmg)
         if: matrix.os == 'macos-latest'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npm run build:mac
 
       # Zapakowanie gotowych instalatorów, żebyś mógł je pobrać
