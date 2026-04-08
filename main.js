@@ -275,7 +275,7 @@ ipcMain.handle('query-invoices', async (event, filters) => {
         const requestData = {
             "subjectType": ksefSubject,
             "dateRange": {
-                "dateType": "incremental", // Szukamy po dacie wystawienia
+                "dateType": "Issue", // Szukamy po dacie wystawienia
                 "from": `${dateFrom}T00:00:00Z`,
                 "to": `${dateTo}T23:59:59Z`
             }
