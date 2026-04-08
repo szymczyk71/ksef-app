@@ -109,7 +109,7 @@
             </button>
         </div>
 
-        <button id="settings-btn" class="mt-10 text-[10px] text-slate-500 hover:text-white uppercase font-bold tracking-widest">
+        <button onclick="openSettings()" id="settings-btn" class="mt-10 text-[10px] text-slate-500 hover:text-white uppercase font-bold tracking-widest">
             ⚙️ Ustawienia
         </button>
     </aside>
@@ -123,7 +123,7 @@
                     <span id="display-nip" class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full font-bold text-xs">---</span>
                 </p>
             </div>
-            <button id="open-settings-header" class="border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 px-4 py-2 rounded-lg font-bold text-xs transition-all flex items-center gap-2 shadow-sm uppercase tracking-wider">
+            <button onclick="openSettings()" id="open-settings-header" class="border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 px-4 py-2 rounded-lg font-bold text-xs transition-all flex items-center gap-2 shadow-sm uppercase tracking-wider">
                 <span>⚙️ Ustawienia</span>
             </button>
         </div>
@@ -149,6 +149,17 @@
 <div id="settings-modal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl">
         <h2 class="text-2xl font-black mb-6 text-slate-800">Ustawienia KSeF</h2>
+
+        <div class="mb-4 bg-slate-50 p-3 rounded border border-slate-200 flex items-center justify-between">
+            <div class="flex-1 mr-4">
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Aktywne konto</label>
+                <select id="account-selector" onchange="switchAccount()" class="w-full text-sm border-slate-300 rounded p-1.5 focus:ring-blue-500">
+                </select>
+            </div>
+            <button onclick="addNewAccount()" type="button" class="mt-4 bg-blue-100 hover:bg-blue-200 text-blue-700 w-8 h-8 rounded flex items-center justify-center font-bold text-lg shadow-sm transition-colors" title="Dodaj nowe konto">
+                +
+            </button>
+        </div>
         <div class="space-y-4">
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase">NIP Firmy</label>
@@ -167,7 +178,7 @@
                 <input id="company-name-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
             <div class="flex gap-3 pt-6">
-                <button id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">Anuluj</button>
+                <button onclick="closeSettings()" id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">Anuluj</button>
                 <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">Zapisz Dane</button>
             </div>
         </div>
@@ -175,192 +186,232 @@
 </div>
 
 <script>
+    // ==========================================
+    // 1. ZMIENNE GLOBALNE I FUNKCJE INTERFEJSU
+    // (Zawsze na zewnątrz, żeby okienka działały natychmiast)
+    // ==========================================
+    let currentAccounts = [];
+    let activeAccountIndex = 0;
+
+    window.openSettings = () => {
+        const modal = document.getElementById('settings-modal');
+        if (modal) modal.classList.remove('hidden');
+    };
+
+    window.closeSettings = () => {
+        const modal = document.getElementById('settings-modal');
+        if (modal) modal.classList.add('hidden');
+    };
+
+    window.renderAccountSelector = () => {
+        const selector = document.getElementById('account-selector');
+        if (!selector) return;
+        selector.innerHTML = '';
+        currentAccounts.forEach((acc, index) => {
+            const option = document.createElement('option');
+            option.value = index;
+            option.innerText = acc.companyName || acc.nip || `Konto ${index + 1}`;
+            if (index === activeAccountIndex) option.selected = true;
+            selector.appendChild(option);
+        });
+    };
+
+    window.fillFormWithActiveAccount = () => {
+        if (currentAccounts.length === 0) return;
+        const acc = currentAccounts[activeAccountIndex];
+        document.getElementById('nip-input').value = acc.nip || '';
+        document.getElementById('token-input').value = acc.token || '';
+        if (document.getElementById('bank-account-input')) {
+            document.getElementById('bank-account-input').value = acc.bankAccount || '';
+        }
+        if (document.getElementById('company-name-input')) {
+            document.getElementById('company-name-input').value = acc.companyName || '';
+        }
+    };
+
+    window.saveFormToArray = () => {
+        if (currentAccounts.length === 0) return;
+        currentAccounts[activeAccountIndex] = {
+            nip: document.getElementById('nip-input').value.trim(),
+            token: document.getElementById('token-input').value.trim(),
+            bankAccount: (document.getElementById('bank-account-input')?.value || '').replace(/\s+/g, ''),
+            companyName: document.getElementById('company-name-input')?.value.trim() || ''
+        };
+    };
+
+    window.switchAccount = () => {
+        window.saveFormToArray();
+        activeAccountIndex = parseInt(document.getElementById('account-selector').value);
+        window.fillFormWithActiveAccount();
+    };
+
+    window.addNewAccount = () => {
+        if (currentAccounts.length > 0) window.saveFormToArray();
+        currentAccounts.push({ nip: '', token: '', bankAccount: '', companyName: 'Nowe Konto' });
+        activeAccountIndex = currentAccounts.length - 1;
+        window.renderAccountSelector();
+        window.fillFormWithActiveAccount();
+    };
+
+    window.downloadFile = async (ksefNumber, type) => {
+        if (!ksefNumber) return;
+        const api = window.api;
+        console.log(`Pobieranie ${type} dla: ${ksefNumber}`);
+
+        if (type === 'pdf') {
+            const res = await api.getInvoiceXml(ksefNumber);
+            if (res.success) {
+                if (typeof window.generateKsefPdf !== 'function') {
+                    alert("Generator PDF nie został poprawnie załadowany.");
+                    return;
+                }
+                await window.generateKsefPdf(res.xmlString, ksefNumber);
+            } else {
+                alert("Błąd: " + res.error);
+            }
+        } else {
+            const res = await api.downloadInvoice({ ksefNumber, type: 'xml' });
+            if (!res.success) alert("Błąd pobierania: " + res.error);
+        }
+    };
+
+    // ==========================================
+    // 2. GŁÓWNA LOGIKA APLIKACJI (Uruchamiana po stracie)
+    // ==========================================
     window.addEventListener('DOMContentLoaded', async () => {
         const { api } = window;
 
         const actScreen = document.getElementById('activation-screen');
         const dashScreen = document.getElementById('dashboard-screen');
-        const settingsModal = document.getElementById('settings-modal');
         const displayNip = document.getElementById('display-nip');
         const searchBtn = document.getElementById('search-btn');
-        const resultsContainer = document.getElementById('results-container');
 
-        // --- 1. Logika Auto-logowania ---
-        const autoRes = await api.checkAutoLogin();
-        if (autoRes && autoRes.success) {
-            actScreen.classList.add('hidden');
-            dashScreen.classList.remove('hidden');
-            await loadKsefData();
+        // Funkcja wczytująca dane przy starcie
+        async function loadKsefData() {
+            try {
+                const data = await api.getKSeFData();
+                if (data && data.success) {
+                    currentAccounts = data.accounts && data.accounts.length > 0
+                        ? data.accounts
+                        : [{ nip: '', token: '', bankAccount: '', companyName: '' }];
+                    activeAccountIndex = data.activeAccountIndex || 0;
+                    if (activeAccountIndex >= currentAccounts.length) activeAccountIndex = 0;
+                    displayNip.innerText = currentAccounts[activeAccountIndex].nip || '---';
+                } else {
+                    currentAccounts = [{ nip: '', token: '', bankAccount: '', companyName: '' }];
+                    activeAccountIndex = 0;
+                    displayNip.innerText = '---';
+                }
+                window.renderAccountSelector();
+                window.fillFormWithActiveAccount();
+            } catch (err) {
+                console.error("Błąd ładowania danych:", err);
+            }
         }
 
-        // --- 2. Obsługa Aktywacji ---
-        document.getElementById('activate-btn').onclick = async () => {
-            const key = document.getElementById('license-input').value.trim();
-            if (!key) return;
-            const res = await api.activate(key);
-            if (res.success) {
+        // --- 1. Logika Auto-logowania ---
+        try {
+            const autoRes = await api.checkAutoLogin();
+            if (autoRes && autoRes.success) {
                 actScreen.classList.add('hidden');
                 dashScreen.classList.remove('hidden');
                 await loadKsefData();
-            } else { alert(res.error || "Błąd aktywacji"); }
-        };
-
-// --- 3. Ustawienia ---
-        const openSettings = () => settingsModal.classList.remove('hidden');
-        if (document.getElementById('open-settings-header')) document.getElementById('open-settings-header').onclick = openSettings;
-        if (document.getElementById('settings-btn')) document.getElementById('settings-btn').onclick = openSettings;
-        document.getElementById('close-settings').onclick = () => settingsModal.classList.add('hidden');
-
-        document.getElementById('save-ksef').onclick = async () => {
-            const nip = document.getElementById('nip-input').value.trim();
-            const token = document.getElementById('token-input').value.trim();
-            const bankAccount = document.getElementById('bank-account-input').value.replace(/\s+/g, '');
-
-            // POBIERAMY NOWE POLA
-            const companyName = document.getElementById('company-name-input').value.trim();
-
-            if (!nip || !token) {
-                alert("Uzupełnij wymagane dane KSeF (NIP i Token) w Ustawieniach!");
-                return;
             }
+        } catch(e) { console.error("Problem z autologowaniem", e); }
 
-            // WYSYŁAMY WSZYSTKO DO BACKENDU
-            const res = await window.api.saveKSeF({
-                nip,
-                token,
-                bankAccount,
-                companyName,
-            });
-
-            if (res.success) {
-                displayNip.innerText = nip;
-                settingsModal.classList.add('hidden');
-            } else {
-                alert("Wystąpił błąd podczas zapisywania ustawień.");
-            }
-        };
-
-        async function loadKsefData() {
-            const data = await window.api.getKSeFData();
-            if (data && data.success) {
-                document.getElementById('nip-input').value = data.nip || '';
-                document.getElementById('token-input').value = data.token || '';
-
-                if (document.getElementById('bank-account-input')) {
-                    document.getElementById('bank-account-input').value = data.bankAccount || '';
+        // --- 2. Obsługa Aktywacji ---
+        const btnActivate = document.getElementById('activate-btn');
+        if (btnActivate) {
+            btnActivate.onclick = async () => {
+                const key = document.getElementById('license-input').value.trim();
+                if (!key) return;
+                const res = await api.activate(key);
+                if (res.success) {
+                    actScreen.classList.add('hidden');
+                    dashScreen.classList.remove('hidden');
+                    await loadKsefData();
+                } else {
+                    alert(res.error || "Błąd aktywacji");
                 }
-
-                // ŁADUJEMY NOWE POLA DO WIDOKU
-                if (document.getElementById('company-name-input')) {
-                    document.getElementById('company-name-input').value = data.companyName || '';
-                }
-
-                displayNip.innerText = data.nip || '---';
-            }
+            };
         }
 
-        // --- 4. WYSZUKIWANIE Z PEŁNYM FILTROWANIEM ---
-        searchBtn.onclick = async () => {
-            // 1. Pobieramy wartości z podstawowych pól
-            let dateFrom = document.getElementById('date-from').value;
-            let dateTo = document.getElementById('date-to').value;
-            const subjectType = document.querySelector('aside select').value;
+        // --- 3. Zapisywanie modala (Zapisz Dane) ---
+        const btnSaveKsef = document.getElementById('save-ksef');
+        if (btnSaveKsef) {
+            btnSaveKsef.onclick = async () => {
+                window.saveFormToArray();
 
-            // 2. Automatyczne daty (jeśli użytkownik ich nie podał)
-            if (!dateFrom || !dateTo) {
-                const today = new Date();
-                const thirtyDaysAgo = new Date();
-                thirtyDaysAgo.setDate(today.getDate() - 30);
-                dateTo = today.toISOString().split('T')[0];
-                dateFrom = thirtyDaysAgo.toISOString().split('T')[0];
-                document.getElementById('date-from').value = dateFrom;
-                document.getElementById('date-to').value = dateTo;
-            }
+                const activeAcc = currentAccounts[activeAccountIndex];
+                if (!activeAcc.nip || !activeAcc.token) {
+                    alert("Uzupełnij wymagane dane KSeF (NIP i Token) dla wybranego konta!");
+                    return;
+                }
 
-            // 3. Zbieramy wszystkie dodatkowe filtry z Sidebar-a
-            const filters = {
-                dateFrom,
-                dateTo,
-                subjectType,
-                // Tekstowe
-                ksefNumber: document.getElementById('filter-ksef-id')?.value || "",
-                invoiceNumber: document.getElementById('filter-invoice-num')?.value || "",
-                contractorName: document.getElementById('seller-search')?.value || "",
-                contractorNip: document.getElementById('filter-nip')?.value || "",
-                // Wybory
-                invoiceType: document.getElementById('filter-type')?.value || "all",
-                // Kwoty (zamieniamy na liczby, żeby main.js mógł je porównać)
-                amountFrom: parseFloat(document.getElementById('filter-amount-from')?.value) || 0,
-                amountTo: parseFloat(document.getElementById('filter-amount-to')?.value) || 9999999,
-                // Logiczne
-                onlyThirdParty: document.getElementById('filter-third-party')?.checked || false
+                const validAccounts = currentAccounts.filter(acc => acc.nip && acc.token);
+                const res = await api.saveKSeFData(validAccounts, activeAccountIndex);
+
+                if (res.success) {
+                    displayNip.innerText = validAccounts[activeAccountIndex].nip || '---';
+                    window.closeSettings();
+                    window.renderAccountSelector();
+                } else {
+                    alert("Wystąpił błąd podczas zapisywania ustawień.");
+                }
             };
+        }
 
-            console.log("Wysyłam filtry do KSeF:", filters);
+        // --- 4. Pełne Wyszukiwanie ---
+        if (searchBtn) {
+            searchBtn.onclick = async () => {
+                let dateFrom = document.getElementById('date-from').value;
+                let dateTo = document.getElementById('date-to').value;
+                const subjectType = document.getElementById('subject-select').value;
 
-            // 4. UI: Blokada przycisku
-            searchBtn.innerText = "POBIERANIE...";
-            searchBtn.disabled = true;
-
-            try {
-                // Wysyłamy kompletny obiekt filtrów
-                const res = await api.queryInvoices(filters);
-
-                if (res.success) {
-                    renderInvoices(res.invoiceList);
-                } else {
-                    alert("Błąd bramki KSeF: " + res.error);
+                if (!dateFrom || !dateTo) {
+                    const today = new Date();
+                    const thirtyDaysAgo = new Date();
+                    thirtyDaysAgo.setDate(today.getDate() - 30);
+                    dateTo = today.toISOString().split('T')[0];
+                    dateFrom = thirtyDaysAgo.toISOString().split('T')[0];
+                    document.getElementById('date-from').value = dateFrom;
+                    document.getElementById('date-to').value = dateTo;
                 }
-            } catch (err) {
-                console.error("Krytyczny błąd wyszukiwania:", err);
-                alert("Wystąpił błąd podczas komunikacji: " + err.message);
-            } finally {
-                searchBtn.innerText = "WYSZUKAJ FAKTURY";
-                searchBtn.disabled = false;
-            }
-        };
 
-        // Globalna funkcja pobierania (dostępna dla przycisków w tabeli)
-        window.downloadFile = async (ksefNumber, type) => {
-            if (!ksefNumber) { alert("Brak numeru KSeF!"); return; }
-            console.log("Pobieram:", ksefNumber, type);
-            const res = await api.downloadInvoice({ ksefNumber, type });
-            if (!res.success) { alert("Błąd: " + res.error); }
-        };
+                const filters = {
+                    dateFrom, dateTo, subjectType,
+                    ksefNumber: document.getElementById('filter-ksef-id')?.value || "",
+                    invoiceNumber: document.getElementById('filter-invoice-num')?.value || "",
+                    contractorName: document.getElementById('seller-search')?.value || "",
+                    contractorNip: document.getElementById('filter-nip')?.value || "",
+                    invoiceType: document.getElementById('filter-type')?.value || "all",
+                    amountFrom: parseFloat(document.getElementById('filter-amount-from')?.value) || 0,
+                    amountTo: parseFloat(document.getElementById('filter-amount-to')?.value) || 9999999,
+                    onlyThirdParty: document.getElementById('filter-third-party')?.checked || false
+                };
 
-        // W index.html, wewnątrz DOMContentLoaded, znajdź window.downloadFile = async ...
+                searchBtn.innerText = "POBIERANIE...";
+                searchBtn.disabled = true;
 
-        window.downloadFile = async (ksefNumber, type) => {
-            if (!ksefNumber) return;
-
-            console.log(`Pobieranie ${type} dla: ${ksefNumber}`);
-
-            if (type === 'pdf') {
-                console.log("Generowanie wizualnego PDF z surowego XML...");
-
-                // 1. Pobieramy treść XML faktury (musisz mieć ten handler api.getInvoiceXml, o którym pisaliśmy wcześniej!)
-                const res = await api.getInvoiceXml(ksefNumber);
-
-                if (res.success) {
-                    // 2. Wywołujemy funkcję z Twojego nowego pliku pdf-generator.js
-                    if (typeof window.generateKsefPdf !== 'function') {
-                        const reason = window.ksefPdfGeneratorError || "Generator PDF nie został poprawnie załadowany.";
-                        console.error("Brak generateKsefPdf:", reason);
-                        alert(reason);
-                        return;
+                try {
+                    const res = await api.queryInvoices(filters);
+                    if (res.success) {
+                        if (typeof window.renderInvoices === 'function') {
+                            window.renderInvoices(res.invoiceList);
+                        } else {
+                            alert("Funkcja renderowania nie załadowała się.");
+                        }
+                    } else {
+                        alert("Błąd bramki KSeF: " + res.error);
                     }
-                    await window.generateKsefPdf(res.xmlString, ksefNumber);
-                } else {
-                    alert("Nie udało się pobrać surowego pliku XML faktury do wygenerowania PDF: " + res.error);
+                } catch (err) {
+                    alert("Wystąpił błąd komunikacji: " + err.message);
+                } finally {
+                    searchBtn.innerText = "WYSZUKAJ FAKTURY";
+                    searchBtn.disabled = false;
                 }
-            } else {
-                // Standardowe pobieranie XML (zapis binarnego pliku z serwera przez main.js)
-                const res = await api.downloadInvoice({ ksefNumber, type: 'xml' });
-                if (!res.success) {
-                    alert("Błąd pobierania pliku: " + res.error);
-                }
-            }
-        };
+            };
+        }
     });
 </script>
 </body>

@@ -49,10 +49,21 @@ async function getValidAccessToken() {
     }
 
     // 2. Jeśli nie mamy sesji (lub wygasła), otwieramy nową
-
     const config = JSON.parse(fs.readFileSync(configPath));
-    const NIP = config.nip.replace(/[^0-9]/g, '');
-    const TOKEN = safeStorage.decryptString(Buffer.from(config.token, 'base64'));
+
+    // Obsługa starego i nowego formatu
+    let activeAccount;
+    if (config.accounts && config.accounts.length > 0) {
+        const idx = config.activeAccountIndex || 0;
+        activeAccount = config.accounts[idx];
+    } else {
+        activeAccount = config; // Fallback dla starego configu
+    }
+
+    if (!activeAccount || !activeAccount.nip) throw new Error("Brak skonfigurowanego konta.");
+
+    const NIP = activeAccount.nip.replace(/[^0-9]/g, '');
+    const TOKEN = safeStorage.decryptString(Buffer.from(activeAccount.token, 'base64'));
 
     const chalRes = await axios.post(`${BASE_URL}/auth/challenge`, {
         contextIdentifier: { type: 'Nip', value: NIP }
@@ -189,33 +200,64 @@ ipcMain.on('print-to-pdf', async (event, data) => {
     }
 });
 
-ipcMain.handle('save-ksef-data', (event, { nip, token, bankAccount, companyName }) => {
+ipcMain.handle('save-ksef-data', (event, accountsList, activeIndex = 0) => {
     try {
-        const encryptedToken = safeStorage.encryptString(token).toString('base64');
         let config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath)) : {};
-        config.nip = nip;
-        config.token = encryptedToken;
-        config.bankAccount = bankAccount;
-        config.companyName = companyName;
+
+        // Szyfrujemy tokeny dla każdego konta w tablicy
+        const encryptedAccounts = accountsList.map(acc => ({
+            ...acc,
+            token: safeStorage.encryptString(acc.token).toString('base64')
+        }));
+
+        config.accounts = encryptedAccounts;
+        config.activeAccountIndex = activeIndex;
+
         fs.writeFileSync(configPath, JSON.stringify(config));
         return { success: true };
-    } catch (e) { return { success: false }; }
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
 });
 
 ipcMain.handle('get-ksef-data', () => {
     try {
-        if (!fs.existsSync(configPath)) return { success: false };
+        if (!fs.existsSync(configPath)) return { success: false, accounts: [], activeAccountIndex: 0 };
         const config = JSON.parse(fs.readFileSync(configPath));
-        const decryptedToken = safeStorage.decryptString(Buffer.from(config.token, 'base64'));
+
+        // MIGRACJA: Jeśli ktoś ma stary config (tylko 1 konto), przerabiamy go na nową strukturę
+        if (!config.accounts && config.nip) {
+            config.accounts = [{
+                nip: config.nip,
+                token: config.token,
+                bankAccount: config.bankAccount || "",
+                companyName: config.companyName || ""
+            }];
+            config.activeAccountIndex = 0;
+        }
+
+        if (!config.accounts || config.accounts.length === 0) {
+            return { success: false, accounts: [], activeAccountIndex: 0 };
+        }
+
+        // Odszyfrowujemy tokeny
+        const decryptedAccounts = config.accounts.map(acc => {
+            try {
+                const tokenDecrypted = safeStorage.decryptString(Buffer.from(acc.token, 'base64'));
+                return { ...acc, token: tokenDecrypted };
+            } catch (err) {
+                return { ...acc, token: "" };
+            }
+        });
 
         return {
             success: true,
-            nip: config.nip,
-            token: decryptedToken,
-            bankAccount: config.bankAccount || "",
-            companyName: config.companyName
+            accounts: decryptedAccounts,
+            activeAccountIndex: config.activeAccountIndex || 0
         };
-    } catch (e) { return { success: false }; }
+    } catch (e) {
+        return { success: false, accounts: [], activeAccountIndex: 0 };
+    }
 });
 
 
