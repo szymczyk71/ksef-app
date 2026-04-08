@@ -270,12 +270,12 @@ ipcMain.handle('query-invoices', async (event, filters) => {
         let ksefSubject = "Subject1";
         if (subjectType === "Subject2") ksefSubject = "Subject2";
         if (subjectType === "Subject3") ksefSubject = "Subject3";
-        if (subjectType === "Authorized") ksefSubject = "Authorized";
+        if (subjectType === "Authorized") ksefSubject = "SubjectAuthorized";
 
         const requestData = {
             "subjectType": ksefSubject,
             "dateRange": {
-                "dateType": "Issue", // Szukamy po dacie wystawienia
+                "dateType": "Invoicing", // Szukamy po dacie napłyniecia do ksef
                 "from": `${dateFrom}T00:00:00Z`,
                 "to": `${dateTo}T23:59:59Z`
             }
@@ -318,7 +318,8 @@ ipcMain.handle('query-invoices', async (event, filters) => {
         // Teraz filtrujemy naszą zebraną paczkę faktur (allInvoices) według ustawień klienta
         let filteredList = allInvoices.map(item => ({
             ksefReferenceNumber: item.ksefNumber || "-",
-            invoiceDate: item.issueDate || item.invoicingDate || "-",
+            issueDate: item.issueDate || "-",
+            invoicingDate: item.invoicingDate || "-",
             net: parseFloat(item.netAmount) || 0,
             gross: parseFloat(item.grossAmount) || 0,
             sellerName: item.subjectBy?.name || item.seller?.name || "Nieznany",

@@ -46,7 +46,7 @@ window.renderInvoices = async (invoices) => { // <--- ZMIANA: Dodano 'async'
                             <input type="checkbox" id="select-all-cb" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
                         </th>
                         <th class="p-4 w-1/4 tracking-wider">NR FAKTURY / KSEF</th>
-                        <th class="p-4 tracking-wider w-1/6">DATA / TYP</th>
+                        <th class="p-4 tracking-wider w-1/6">DATY / TYP</th>
                         <th class="p-4 w-1/3 tracking-wider">KONTRAHENT</th>
                         <th class="p-4 text-right tracking-wider w-1/6">KWOTA BRUTTO</th>
                         <th class="p-4 text-center tracking-wider w-1/12">AKCJE</th>
@@ -63,35 +63,40 @@ window.renderInvoices = async (invoices) => { // <--- ZMIANA: Dodano 'async'
             : '';
 
         html += `
-            <tr class="hover:bg-slate-50/50 transition-colors">
-                <td class="p-4 text-center">
-                    <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
-                </td>
-                <td class="p-4">
-                    <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
-                        ${inv.invoiceNumber} ${pliBadge}
-                    </div>
-                    <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
-                </td>
-                <td class="p-4 align-top">
-                    <div class="text-slate-800 font-medium text-sm">${inv.invoiceDate.split('T')[0]}</div>
-                    <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${inv.type}</span>
-                </td>
-                <td class="p-4">
-                    <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1">${inv.sellerName}</div>
-                    <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
-                </td>
-                <td class="p-4 text-right">
-                    <div class="text-green-600 font-black text-sm">${inv.gross} PLN</div>
-                </td>
-                <td class="p-4 text-center">
-                    <div class="flex justify-center gap-2">
-                        <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')" class="border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all shadow-sm">
-                            PDF
-                        </button>
-                    </div>
-                </td>
-            </tr>`;
+    <tr class="hover:bg-slate-50/50 transition-colors">
+        <td class="p-4 text-center">
+            <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
+        </td>
+        <td class="p-4">
+            <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
+                ${inv.invoiceNumber} ${pliBadge}
+            </div>
+            <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
+        </td>
+        <td class="p-4 align-top">
+            <div class="text-slate-800 font-medium text-sm">
+                Wyst.: ${(inv.issueDate || "-").split("T")[0]}
+            </div>
+            <div class="text-slate-800 font-medium text-sm">
+                KSeF: ${(inv.invoicingDate || "-").split("T")[0]}
+            </div>
+            <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${inv.type}</span>
+        </td>
+        <td class="p-4">
+            <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1">${inv.sellerName}</div>
+            <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
+        </td>
+        <td class="p-4 text-right">
+            <div class="text-green-600 font-black text-sm">${inv.gross} PLN</div>
+        </td>
+        <td class="p-4 text-center">
+            <div class="flex justify-center gap-2">
+                <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')" class="border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all shadow-sm">
+                    PDF
+                </button>
+            </div>
+        </td>
+    </tr>`;
     });
 
     html += `</tbody></table></div>`;
