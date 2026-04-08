@@ -174,11 +174,18 @@ window.downloadSelectedXml = async () => {
 };
 
 window.downloadSelectedPdf = async () => {
-    const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
-    if (selectedKsefNumbers.length === 0) return;
+    const selectedCheckboxes = document.querySelectorAll('.row-cb:checked');
+    const selectedKsefNumbers = Array.from(selectedCheckboxes).map(cb => cb.value);
 
-    // 1. Pytamy o folder przez backend
-    const targetFolder = await window.api.selectFolder();
+    if (selectedKsefNumbers.length === 0) {
+        alert("Wybierz przynajmniej jedną fakturę z listy.");
+        return;
+    }
+
+    // 1. Pytamy o folder przez backend (Zabezpieczenie na różne formaty odpowiedzi)
+    const folderResponse = await window.api.selectFolder();
+    const targetFolder = typeof folderResponse === 'object' ? folderResponse.folderPath : folderResponse;
+
     if (!targetFolder) return; // Jeśli użytkownik kliknął "Anuluj"
 
     const btn = document.getElementById('bulk-pdf-btn');
@@ -188,15 +195,16 @@ window.downloadSelectedPdf = async () => {
 
     let successCount = 0;
 
-    // Pobieramy arkusz stylów raz na początku
+    // 2. Pobieramy arkusz stylów
     let xsltDoc;
     try {
         const parser = new DOMParser();
         const xsltResponse = await fetch('./styl.xsl');
+        if (!xsltResponse.ok) throw new Error("Nie znaleziono pliku styl.xsl");
         const xsltText = await xsltResponse.text();
         xsltDoc = parser.parseFromString(xsltText, "text/xml");
     } catch (e) {
-        alert("Błąd ładowania arkusza stylów XSLT.");
+        alert("Błąd ładowania arkusza stylów XSLT: " + e.message);
         btn.innerText = originalText;
         btn.disabled = false;
         return;
@@ -206,18 +214,23 @@ window.downloadSelectedPdf = async () => {
     xsltProcessor.importStylesheet(xsltDoc);
     const parser = new DOMParser();
 
-    // 2. Pętla pobierająca XML i generująca PDF w tle
+    // 3. Pętla pobierająca XML i generująca PDF
     for (const ksef of selectedKsefNumbers) {
         try {
-            // Pobieramy surowy XML
+            console.log(`[%c${ksef}%c] 1. Pobieranie XML...`, 'color: blue', 'color: black');
             const res = await window.api.getInvoiceXml(ksef);
 
             if (res.success) {
-                // Konwertujemy XML
+                console.log(`[%c${ksef}%c] 2. Konwersja XSLT...`, 'color: orange', 'color: black');
                 const xmlDoc = parser.parseFromString(res.xmlString, "text/xml");
                 const resultDocument = xsltProcessor.transformToDocument(xmlDoc);
 
-                // Wstrzykujemy poprawki kosmetyczne (opcjonalnie, z poprzedniej odpowiedzi)
+                if (!resultDocument) {
+                    console.error(`[%c${ksef}%c] BŁĄD: Transformacja XSLT zwróciła null! Plik XML może być uszkodzony lub niezgodny z arkuszem.`, 'color: red', 'color: black');
+                    continue; // Pomijamy i idziemy do następnej
+                }
+
+                // Wstrzykujemy poprawki kosmetyczne
                 const styleElement = resultDocument.createElement('style');
                 styleElement.textContent = `
                     body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important; font-size: 11px !important; color: #333 !important; }
@@ -231,40 +244,58 @@ window.downloadSelectedPdf = async () => {
 
                 const htmlString = new XMLSerializer().serializeToString(resultDocument);
 
-                // Wysyłamy HTML do backendu, aby zapisał go po cichu w wybranym folderze
+                // Wysyłamy HTML do backendu
+                console.log(`[%c${ksef}%c] 3. Zapis do PDF w backendzie...`, 'color: purple', 'color: black');
                 const saveRes = await window.api.savePdfSilently({
                     html: htmlString,
                     ksefNumber: ksef,
                     folderPath: targetFolder
                 });
 
-                if (saveRes.success) {
+                if (saveRes && saveRes.success) {
+                    console.log(`[%c${ksef}%c] 4. SUKCES!`, 'color: green', 'color: black');
                     successCount++;
+                } else {
+                    console.error(`[%c${ksef}%c] BŁĄD ZAPISU:`, 'color: red', 'color: black', saveRes ? saveRes.error : "Brak odpowiedzi");
                 }
+            } else {
+                console.error(`[%c${ksef}%c] BŁĄD XML:`, 'color: red', 'color: black', res.error);
             }
         } catch (error) {
-            console.error(`Błąd przy fakturze ${ksef}:`, error);
+            console.error(`[%c${ksef}%c] BŁĄD KRYTYCZNY PĘTLI:`, 'color: red', 'color: black', error);
         }
     }
 
     alert(`Zakończono! Wygenerowano i zapisano ${successCount} plików PDF w folderze:\n${targetFolder}`);
 
-    // Reset przycisków
+    // Reset przycisków i UI
     btn.innerText = originalText;
     btn.disabled = false;
 
-    document.getElementById('select-all-cb').checked = false;
+    const selectAllCb = document.getElementById('select-all-cb');
+    if (selectAllCb) selectAllCb.checked = false;
     document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
-    document.getElementById('bulk-actions').classList.add('hidden');
+
+    const bulkActions = document.getElementById('bulk-actions');
+    if (bulkActions) bulkActions.classList.add('hidden');
 };
 
 window.downloadSelectedPli = async () => {
     const selectedKsefNumbers = Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.value);
     if (selectedKsefNumbers.length === 0) return;
 
-    // --- Pobieramy dane nadawcy z zapisanej konfiguracji ---
+    // --- ZAKTUALIZOWANE POBIERANIE DANYCH KONTO ---
     const configData = await window.api.getKSeFData();
-    if (!configData.success || !configData.bankAccount) {
+    if (!configData.success || !configData.accounts || configData.accounts.length === 0) {
+        alert("Brak skonfigurowanego konta!");
+        return;
+    }
+
+    // Wyciągamy aktywne konto na podstawie indeksu
+    const activeAcc = configData.accounts[configData.activeAccountIndex || 0];
+
+    // Sprawdzamy czy aktywne konto ma wpisany rachunek
+    if (!activeAcc.bankAccount) {
         alert("Brak numeru konta nadawcy! Przejdź do Ustawień i wpisz swój numer konta przed wygenerowaniem paczki PLI.");
         return;
     }
@@ -276,13 +307,10 @@ window.downloadSelectedPli = async () => {
 
     let pliContent = "";
     let skippedCount = 0;
-
-    // NOWE: Tablica do śledzenia tylko TYCH faktur, które faktycznie trafiły do pliku
     let exportedKsefNumbers = [];
 
-    // Data (do zapisu pliku i do rekordu Elixir)
     const today = new Date();
-    const dataRozliczenia = today.toISOString().split('T')[0].replace(/-/g, ''); // np. 20260405
+    const dataRozliczenia = today.toISOString().split('T')[0].replace(/-/g, '');
 
     for (const ksef of selectedKsefNumbers) {
         try {
@@ -299,12 +327,10 @@ window.downloadSelectedPli = async () => {
                     return "";
                 };
 
-                // --- WYCIĄGANIE DANYCH Z XML ---
                 const kwotaBruttoZl = findVal('P_15');
                 const nrFaktury = findVal('P_2');
                 const rachunekOdbiorcy = findVal('NrRB');
 
-                // Jeśli brak konta, pomijamy fakturę i zwiększamy licznik
                 if (!rachunekOdbiorcy) {
                     skippedCount++;
                     continue;
@@ -317,8 +343,8 @@ window.downloadSelectedPli = async () => {
                 const kod = findVal('KodPocztowy');
                 const miasto = findVal('Miejscowosc');
 
-                // --- CZYSZCZENIE I PRZYGOTOWANIE DANYCH ---
-                const rachNadawcyClean = configData.bankAccount.replace(/[^0-9]/g, '');
+                // Używamy activeAcc zamiast starego configData
+                const rachNadawcyClean = activeAcc.bankAccount.replace(/[^0-9]/g, '');
                 const rachOdbiorcyClean = rachunekOdbiorcy.replace(/[^0-9]/g, '');
 
                 const sorterNadawcy = rachNadawcyClean.substring(2, 10);
@@ -329,8 +355,9 @@ window.downloadSelectedPli = async () => {
                 const linia3Odb = `${kod} ${miasto}`.replace(/\|/g, "").trim().substring(0, 35);
                 const poleOdbiorcy = `"${linia1Odb}|${linia2Odb}|${linia3Odb}|"`;
 
-                const wpisanaNazwa = configData.companyName || `NIP: ${configData.nip}`;
-                const wpisanyAdres = configData.companyAddress || "";
+                // Używamy activeAcc zamiast starego configData
+                const wpisanaNazwa = activeAcc.companyName || `NIP: ${activeAcc.nip}`;
+                const wpisanyAdres = activeAcc.companyAddress || "";
 
                 let linieNadawcy = [wpisanaNazwa.substring(0, 35), "", "", ""];
                 if (wpisanyAdres) {
@@ -343,12 +370,9 @@ window.downloadSelectedPli = async () => {
 
                 const bezpiecznyTytul = `Zapłata za fakturę ${nrFaktury}`.replace(/\|/g, "").replace(/"/g, "'").substring(0, 35);
 
-                // --- BUDOWA 16-POLOWEGO REKORDU ELIXIR-0 ---
                 const line = `110,${dataRozliczenia},${kwotaGrosze},${sorterNadawcy},0,"${rachNadawcyClean}","${rachOdbiorcyClean}",${poleNadawcy},${poleOdbiorcy},0,${sorterOdbiorcy},"${bezpiecznyTytul}|||","","","51","${Date.now()}"\n`;
 
                 pliContent += line;
-
-                // NOWE: Rejestrujemy fakturę jako pomyślnie dodaną do PLI
                 exportedKsefNumbers.push(ksef);
             }
         } catch (error) {
@@ -356,7 +380,6 @@ window.downloadSelectedPli = async () => {
         }
     }
 
-    // --- ZAPISYWANIE I KOMUNIKATY ---
     if (pliContent === "") {
         alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
     } else {
@@ -367,9 +390,8 @@ window.downloadSelectedPli = async () => {
         });
 
         if (saveRes.success) {
-            const successCount = exportedKsefNumbers.length; // Zmieniono na naszą nową tablicę
+            const successCount = exportedKsefNumbers.length;
 
-            // --- NOWE: Zapisujemy do lokalnej historii pobrane numery ---
             await window.api.markExportedPli(exportedKsefNumbers);
 
             let msg = `Pomyślnie wygenerowano plik ELIXIR-0 z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
@@ -378,8 +400,6 @@ window.downloadSelectedPli = async () => {
             }
             alert(msg);
 
-            // --- NOWE: Przeładowujemy widok ---
-            // Symulujemy kliknięcie przycisku "WYSZUKAJ FAKTURY", żeby etykiety "W PLI" od razu wskoczyły na ekran
             const searchBtn = document.querySelector('button[onclick="performSearch()"]') || document.getElementById('search-btn');
             if (searchBtn) {
                 searchBtn.click();
@@ -389,7 +409,6 @@ window.downloadSelectedPli = async () => {
         }
     }
 
-    // Reset UI
     btn.innerText = originalText;
     btn.disabled = false;
 };
