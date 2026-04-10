@@ -37,14 +37,19 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // --- ZARZĄDZANIE SESJĄ KSeF ---
 let activeKsefSession = {
     accessToken: null,
-    expiresAt: 0 // Kiedy sesja wygasa (w milisekundach)
+    expiresAt: 0,
+    nip: null
 };
 
 async function getValidAccessToken() {
     const NOW = Date.now();
 
     // 1. Sprawdzamy, czy mamy aktywną sesję i czy nie wygaśnie w ciągu najbliższych 5 minut
-    if (activeKsefSession.accessToken && activeKsefSession.expiresAt > NOW + (5 * 60 * 1000)) {
+    if (
+        activeKsefSession.accessToken &&
+        activeKsefSession.nip === NIP &&
+        activeKsefSession.expiresAt > NOW + (5 * 60 * 1000)
+    ) {
         return activeKsefSession.accessToken;
     }
 
@@ -103,6 +108,7 @@ async function getValidAccessToken() {
     // Sesja KSeF trwa 120 minut. Dla bezpieczeństwa odświeżymy ją po 100 minutach.
     activeKsefSession.accessToken = newAccessToken;
     activeKsefSession.expiresAt = NOW + (100 * 60 * 1000);
+    activeKsefSession.nip = NIP;
 
     return newAccessToken;
 }
@@ -122,6 +128,12 @@ function encryptToken(token, timestamp) {
         mgf1: { md: forge.md.sha256.create() }
     });
     return forge.util.encode64(encrypted);
+}
+
+function clearKsefSession() {
+    activeKsefSession.accessToken = null;
+    activeKsefSession.expiresAt = 0;
+    activeKsefSession.nip = null;
 }
 
 // --- HANDLERY SYSTEMOWE (LICENCJA I DANE) ---
@@ -204,7 +216,6 @@ ipcMain.handle('save-ksef-data', (event, accountsList, activeIndex = 0) => {
     try {
         let config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath)) : {};
 
-        // Szyfrujemy tokeny dla każdego konta w tablicy
         const encryptedAccounts = accountsList.map(acc => ({
             ...acc,
             token: safeStorage.encryptString(acc.token).toString('base64')
@@ -214,6 +225,9 @@ ipcMain.handle('save-ksef-data', (event, accountsList, activeIndex = 0) => {
         config.activeAccountIndex = activeIndex;
 
         fs.writeFileSync(configPath, JSON.stringify(config));
+
+        clearKsefSession();
+
         return { success: true };
     } catch (e) {
         return { success: false, error: e.message };
@@ -483,13 +497,20 @@ ipcMain.handle('save-text-file', async (event, { defaultFilename, content }) => 
             ]
         });
 
-        if (filePath) {
-            const encodedBuffer = iconv.encode(content, 'win1250');
-            // Większość banków w Polsce preferuje kodowanie UTF-8 lub Windows-1250 dla znaków
-            fs.writeFileSync(filePath, content, 'utf8');
-            return { success: true, path: filePath };
+        if (!filePath) {
+            return { success: false, error: 'Anulowano zapis' };
         }
-        return { success: false, error: 'Anulowano zapis' };
+
+        // Dobrze ujednolicić końce linii do Windows
+        const normalizedContent = content.replace(/\r?\n/g, '\r\n');
+
+        // Kodowanie Windows-1250 - starsze formy. nowe formy powinno byc UTF-8
+        const encodedBuffer = iconv.encode(normalizedContent, 'win1250');
+
+        // Zapisujemy BUFOR, nie string UTF-8
+        fs.writeFileSync(filePath, encodedBuffer);
+
+        return { success: true, path: filePath };
     } catch (error) {
         return { success: false, error: error.message };
     }

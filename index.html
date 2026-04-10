@@ -32,8 +32,8 @@
 <div id="dashboard-screen" class="hidden flex w-full h-screen overflow-hidden">
 
     <aside class="sidebar h-full text-white p-6 overflow-y-auto shrink-0">
-        <h2 class="text-blue-500 font-black text-xl mb-6">Wyszukiwarka</h2>
-
+        <h2 class="text-blue-500 font-black text-xl mb-7">Wyszukiwarka</h2>
+        <h3 class="text-white text-sm mb-1">Wybierz zakres dat</h3>
         <div class="space-y-4">
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Data wpłynięcia do ksef od (Max 31 dni)</label>
@@ -43,7 +43,7 @@
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Data wpłynięcia do ksef do</label>
                 <input type="date" id="date-to" class="input-dark w-full p-2 rounded mt-1 text-sm">
             </div>
-
+            <hr class="border-slate-700 my-4">
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Wybierz podmiot</label>
                 <select id="subject-select" class="input-dark w-full p-2 rounded text-sm">
@@ -51,6 +51,17 @@
                     <option value="Subject2">Faktury kosztowe (Podmiot 2)</option>
                     <option value="Subject3">Faktury podmiotu innego (Podmiot 3)</option>
                     <option value="Authorized">Faktury podmiotu upoważnionego</option>
+                </select>
+            </div>
+            <div>
+                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Typ Faktury</label>
+                <select id="filter-type" class="input-dark w-full p-2 rounded text-sm">
+                    <option value="all">Wszystkie</option>
+                    <option value="VAT">Podstawowa (VAT)</option>
+                    <option value="KOR">Korygująca (KOR)</option>
+                    <option value="ZAL">Zaliczkowa (ZAL)</option>
+                    <option value="ROZ">Rozliczeniowa (ROZ)</option>
+                    <option value="UPR">Uproszczona (UPR)</option>
                 </select>
             </div>
 
@@ -69,18 +80,6 @@
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Nazwa Kontrahenta</label>
                 <input type="text" id="seller-search" placeholder="np. ORLEN..." class="input-dark w-full p-2 rounded text-sm placeholder:text-slate-600">
-            </div>
-
-            <div>
-                <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Typ Faktury</label>
-                <select id="filter-type" class="input-dark w-full p-2 rounded text-sm">
-                    <option value="all">Wszystkie</option>
-                    <option value="VAT">Podstawowa (VAT)</option>
-                    <option value="KOR">Korygująca (KOR)</option>
-                    <option value="ZAL">Zaliczkowa (ZAL)</option>
-                    <option value="ROZ">Rozliczeniowa (ROZ)</option>
-                    <option value="UPR">Uproszczona (UPR)</option>
-                </select>
             </div>
 
             <div>
@@ -118,9 +117,10 @@
         <div class="flex justify-between items-start mb-8 card p-6 shadow-sm">
             <div>
                 <h1 class="text-2xl font-black text-slate-800 uppercase tracking-tighter">Panel KSeF</h1>
-                <p class="text-sm text-slate-500 mt-1 flex items-center gap-2">
-                    Zalogowano jako:
-                    <span id="display-nip" class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full font-bold text-xs">---</span>
+                <p class="text-sm text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                    <span>Zalogowano jako:</span>
+                    <span id="display-company-name" class="font-semibold text-slate-700">---</span>
+                    <span id="display-nip" class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full font-bold text-xs">NIP: ---</span>
                 </p>
             </div>
             <button onclick="openSettings()" id="open-settings-header" class="border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 px-4 py-2 rounded-lg font-bold text-xs transition-all flex items-center gap-2 shadow-sm uppercase tracking-wider">
@@ -284,6 +284,7 @@
         const actScreen = document.getElementById('activation-screen');
         const dashScreen = document.getElementById('dashboard-screen');
         const displayNip = document.getElementById('display-nip');
+        const displayCompanyName = document.getElementById('display-company-name');
         const searchBtn = document.getElementById('search-btn');
 
         // Funkcja wczytująca dane przy starcie
@@ -296,11 +297,14 @@
                         : [{ nip: '', token: '', bankAccount: '', companyName: '' }];
                     activeAccountIndex = data.activeAccountIndex || 0;
                     if (activeAccountIndex >= currentAccounts.length) activeAccountIndex = 0;
-                    displayNip.innerText = currentAccounts[activeAccountIndex].nip || '---';
+                    displayNip.innerText = `NIP: ${currentAccounts[activeAccountIndex].nip || '---'}`;
+                    displayCompanyName.innerText = currentAccounts[activeAccountIndex].companyName || 'Nieznana firma';
+
                 } else {
                     currentAccounts = [{ nip: '', token: '', bankAccount: '', companyName: '' }];
                     activeAccountIndex = 0;
-                    displayNip.innerText = '---';
+                    displayNip.innerText = 'NIP: ---';
+                    displayCompanyName.innerText = '---';
                 }
                 window.renderAccountSelector();
                 window.fillFormWithActiveAccount();
