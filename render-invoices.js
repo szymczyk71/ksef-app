@@ -38,65 +38,84 @@ window.renderInvoices = async (invoices) => { // <--- ZMIANA: Dodano 'async'
 
     // --- TABELA Z CHECKBOXAMI ---
     html += `
-        <div class="w-full bg-white border border-t-0 border-slate-200 rounded-b-lg overflow-hidden shadow-sm">
-            <table class="w-full text-left text-[11px] table-fixed">
-                <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold">
-                    <tr>
-                        <th class="p-4 w-12 text-center">
-                            <input type="checkbox" id="select-all-cb" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
-                        </th>
-                        <th class="p-4 w-1/4 tracking-wider">NR FAKTURY / KSEF</th>
-                        <th class="p-4 tracking-wider w-1/6">DATY / TYP</th>
-                        <th class="p-4 w-1/3 tracking-wider">KONTRAHENT</th>
-                        <th class="p-4 text-right tracking-wider w-1/6">KWOTA BRUTTO</th>
-                        <th class="p-4 text-center tracking-wider w-1/12">AKCJE</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">`;
+    <div class="w-full bg-white border border-t-0 border-slate-200 rounded-b-lg overflow-x-auto shadow-sm">
+        <table class="w-full text-left text-[11px] table-auto min-w-[980px]">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold">
+                <tr>
+                    <th class="p-4 w-12 text-center">
+                        <input type="checkbox" id="select-all-cb" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
+                    </th>
+                    <th class="p-4 tracking-wider">NR FAKTURY / KSEF</th>
+                    <th class="p-4 tracking-wider whitespace-nowrap">DATY / TYP</th>
+                    <th class="p-4 tracking-wider">KONTRAHENT</th>
+                    <th class="p-4 text-right tracking-wider whitespace-nowrap">KWOTA BRUTTO</th>
+                    <th class="p-4 text-center tracking-wider w-[110px]">AKCJE</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">`;
 
     invoices.forEach(inv => {
-        // --- LOGIKA ETYKIETY PLI (KROK 3) ---
         const isExported = exportedPliList.includes(inv.ksefReferenceNumber);
-        // Etykieta korzysta z klas Tailwind, żeby pasować do Twojego interfejsu
+
         const pliBadge = isExported
             ? `<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider whitespace-nowrap">W PLI</span>`
             : '';
 
         html += `
-    <tr class="hover:bg-slate-50/50 transition-colors">
-        <td class="p-4 text-center">
-            <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
-        </td>
-        <td class="p-4">
-            <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
-                ${inv.invoiceNumber} ${pliBadge}
-            </div>
-            <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
-        </td>
-        <td class="p-4 align-top">
-            <div class="text-slate-800 font-medium text-sm">
-                Wyst.: ${(inv.issueDate || "-").split("T")[0]}
-            </div>
-            <div class="text-slate-800 font-medium text-sm">
-                KSeF: ${(inv.invoicingDate || "-").split("T")[0]}
-            </div>
-            <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${inv.type}</span>
-        </td>
-        <td class="p-4">
-            <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1">${inv.sellerName}</div>
-            <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
-        </td>
-        <td class="p-4 text-right">
-            <div class="text-green-600 font-black text-sm">${inv.gross} PLN</div>
-        </td>
-        <td class="p-4 text-center">
-            <div class="flex justify-center gap-2">
-                <button onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')" class="border border-red-200 text-red-500 hover:bg-red-50 px-3 py-1.5 rounded font-bold text-[10px] uppercase transition-all shadow-sm">
-                    PDF
-                </button>
-            </div>
-        </td>
-    </tr>`;
+        <tr class="hover:bg-slate-50/50 transition-colors">
+            <td class="p-4 text-center align-top">
+                <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
+            </td>
+
+            <td class="p-4 align-top min-w-[220px]">
+                <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
+                    ${inv.invoiceNumber} ${pliBadge}
+                </div>
+                <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
+            </td>
+
+            <td class="p-4 align-top whitespace-nowrap">
+                <div class="text-slate-800 font-medium text-sm">
+                    Wyst.: ${(inv.issueDate || "-").split("T")[0]}
+                </div>
+                <div class="text-slate-800 font-medium text-sm mt-0.5">
+                    KSeF: ${(inv.invoicingDate || "-").split("T")[0]}
+                </div>
+                <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${inv.type}</span>
+            </td>
+
+            <td class="p-4 align-top min-w-[240px]">
+                <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1 break-words">${inv.sellerName}</div>
+                <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
+            </td>
+
+            <td class="p-4 text-right align-top whitespace-nowrap">
+                <div class="text-green-600 font-black text-sm">${inv.gross} PLN</div>
+            </td>
+
+            <td class="p-4 text-center align-top">
+                <div class="flex justify-center items-center gap-2">
+                    <button
+                        onclick="previewInvoice('${inv.ksefReferenceNumber}')"
+                        title="Podgląd"
+                        aria-label="Podgląd faktury"
+                        class="w-9 h-9 inline-flex items-center justify-center border border-blue-200 text-blue-600 hover:bg-blue-50 rounded font-bold transition-all shadow-sm shrink-0"
+                    >
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                    </button>
+
+                    <button
+                        onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')"
+                        class="w-9 h-9 inline-flex items-center justify-center border border-red-200 text-red-500 hover:bg-red-50 rounded font-bold text-[10px] uppercase transition-all shadow-sm shrink-0"
+                    >
+                        PDF
+                    </button>
+                </div>
+            </td>
+        </tr>`;
     });
 
     html += `</tbody></table></div>`;
@@ -176,6 +195,22 @@ window.downloadSelectedXml = async () => {
     document.getElementById('select-all-cb').checked = false;
     document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
     document.getElementById('bulk-actions').classList.add('hidden');
+};
+
+window.previewInvoice = async (ksefNumber) => {
+    try {
+        const res = await window.api.getInvoiceXml(ksefNumber);
+
+        if (!res.success) {
+            alert(res.error || 'Nie udało się pobrać XML faktury.');
+            return;
+        }
+
+        await window.previewKsefHtml(res.xmlString);
+    } catch (error) {
+        console.error("Błąd podglądu:", error);
+        alert("Nie udało się otworzyć podglądu faktury.");
+    }
 };
 
 window.downloadSelectedPdf = async () => {

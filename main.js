@@ -44,7 +44,23 @@ let activeKsefSession = {
 async function getValidAccessToken() {
     const NOW = Date.now();
 
-    // 1. Sprawdzamy, czy mamy aktywną sesję i czy nie wygaśnie w ciągu najbliższych 5 minut
+    const config = JSON.parse(fs.readFileSync(configPath));
+
+    let activeAccount;
+    if (config.accounts && config.accounts.length > 0) {
+        const idx = config.activeAccountIndex || 0;
+        activeAccount = config.accounts[idx];
+    } else {
+        activeAccount = config; // fallback dla starego configu
+    }
+
+    if (!activeAccount || !activeAccount.nip) {
+        throw new Error("Brak skonfigurowanego konta.");
+    }
+
+    const NIP = activeAccount.nip.replace(/[^0-9]/g, '');
+
+    // Sprawdzamy, czy mamy aktywną sesję dla TEGO SAMEGO NIP-u
     if (
         activeKsefSession.accessToken &&
         activeKsefSession.nip === NIP &&
@@ -53,21 +69,6 @@ async function getValidAccessToken() {
         return activeKsefSession.accessToken;
     }
 
-    // 2. Jeśli nie mamy sesji (lub wygasła), otwieramy nową
-    const config = JSON.parse(fs.readFileSync(configPath));
-
-    // Obsługa starego i nowego formatu
-    let activeAccount;
-    if (config.accounts && config.accounts.length > 0) {
-        const idx = config.activeAccountIndex || 0;
-        activeAccount = config.accounts[idx];
-    } else {
-        activeAccount = config; // Fallback dla starego configu
-    }
-
-    if (!activeAccount || !activeAccount.nip) throw new Error("Brak skonfigurowanego konta.");
-
-    const NIP = activeAccount.nip.replace(/[^0-9]/g, '');
     const TOKEN = safeStorage.decryptString(Buffer.from(activeAccount.token, 'base64'));
 
     const chalRes = await axios.post(`${BASE_URL}/auth/challenge`, {
@@ -75,6 +76,7 @@ async function getValidAccessToken() {
     });
 
     const encryptedToken = encryptToken(TOKEN, chalRes.data.timestampMs);
+
     const authRes = await axios.post(`${BASE_URL}/auth/ksef-token`, {
         challenge: chalRes.data.challenge,
         contextIdentifier: { type: 'Nip', value: NIP },
@@ -88,24 +90,25 @@ async function getValidAccessToken() {
     for (let i = 0; i < 15; i++) {
         await sleep(1000);
         const st = await axios.get(`${BASE_URL}/auth/${referenceNumber}`, {
-            headers: { 'Authorization': `Bearer ${authToken}` }
+            headers: { Authorization: `Bearer ${authToken}` }
         });
+
         if (st.data.status?.code === 200 || st.data.processingCode === 200) {
             isReady = true;
             break;
         }
     }
 
-    if (!isReady) throw new Error("Ministerstwo Finansów: Timeout otwierania sesji.");
+    if (!isReady) {
+        throw new Error("Ministerstwo Finansów: Timeout otwierania sesji.");
+    }
 
     const redRes = await axios.post(`${BASE_URL}/auth/token/redeem`, {}, {
-        headers: { 'Authorization': `Bearer ${authToken}` }
+        headers: { Authorization: `Bearer ${authToken}` }
     });
 
     const newAccessToken = redRes.data.accessToken.token;
 
-    // 3. Zapisujemy nową sesję w pamięci.
-    // Sesja KSeF trwa 120 minut. Dla bezpieczeństwa odświeżymy ją po 100 minutach.
     activeKsefSession.accessToken = newAccessToken;
     activeKsefSession.expiresAt = NOW + (100 * 60 * 1000);
     activeKsefSession.nip = NIP;
