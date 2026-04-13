@@ -150,36 +150,60 @@
     <div class="bg-white rounded-2xl p-8 w-full max-w-md shadow-2xl">
         <h2 class="text-2xl font-black mb-6 text-slate-800">Ustawienia KSeF</h2>
 
-        <div class="mb-4 bg-slate-50 p-3 rounded border border-slate-200 flex items-center justify-between">
-            <div class="flex-1 mr-4">
+        <div class="mb-4 bg-slate-50 p-3 rounded border border-slate-200 flex items-end justify-between gap-2">
+            <div class="flex-1">
                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Aktywne konto</label>
                 <select id="account-selector" onchange="switchAccount()" class="w-full text-sm border-slate-300 rounded p-1.5 focus:ring-blue-500">
                 </select>
             </div>
-            <button onclick="addNewAccount()" type="button" class="mt-4 bg-blue-100 hover:bg-blue-200 text-blue-700 w-8 h-8 rounded flex items-center justify-center font-bold text-lg shadow-sm transition-colors" title="Dodaj nowe konto">
+
+            <button
+                    onclick="addNewAccount()"
+                    type="button"
+                    class="bg-blue-100 hover:bg-blue-200 text-blue-700 w-8 h-8 rounded flex items-center justify-center font-bold text-lg shadow-sm transition-colors shrink-0"
+                    title="Dodaj nowe konto"
+            >
                 +
             </button>
+
+            <button
+                    onclick="deleteCurrentAccount()"
+                    type="button"
+                    class="bg-red-100 hover:bg-red-200 text-red-700 w-8 h-8 rounded flex items-center justify-center font-bold text-lg shadow-sm transition-colors shrink-0"
+                    title="Usuń wybrane konto"
+            >
+                ×
+            </button>
         </div>
+
         <div class="space-y-4">
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase">NIP Firmy</label>
                 <input id="nip-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
+
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Token KSeF</label>
                 <input id="token-input" type="password" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
+
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Numer rachunku</label>
                 <input id="bank-account-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
+
             <div>
                 <label class="text-[10px] font-bold text-slate-400 uppercase">Nazwa firmy</label>
                 <input id="company-name-input" type="text" class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500">
             </div>
+
             <div class="flex gap-3 pt-6">
-                <button onclick="closeSettings()" id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">Anuluj</button>
-                <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">Zapisz Dane</button>
+                <button onclick="closeSettings()" id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">
+                    Anuluj
+                </button>
+                <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">
+                    Zapisz Dane
+                </button>
             </div>
         </div>
     </div>
@@ -207,21 +231,61 @@
     // ==========================================
     let currentAccounts = [];
     let activeAccountIndex = 0;
+    let settingsSnapshot = null;
+
+    window.refreshLoggedHeader = () => {
+        const acc = currentAccounts[activeAccountIndex] || {};
+
+        const companyEl = document.getElementById('display-company-name');
+        const nipEl = document.getElementById('display-nip');
+
+        if (companyEl) {
+            companyEl.textContent = acc.companyName || '---';
+        }
+
+        if (nipEl) {
+            nipEl.textContent = `NIP: ${acc.nip || '---'}`;
+        }
+    };
 
     window.openSettings = () => {
+        settingsSnapshot = {
+            currentAccounts: JSON.parse(JSON.stringify(currentAccounts)),
+            activeAccountIndex
+        };
+
         const modal = document.getElementById('settings-modal');
         if (modal) modal.classList.remove('hidden');
     };
 
-    window.closeSettings = () => {
+    window.hideSettingsModal = () => {
         const modal = document.getElementById('settings-modal');
         if (modal) modal.classList.add('hidden');
+    };
+
+    window.closeSettings = () => {
+        if (settingsSnapshot) {
+            currentAccounts = JSON.parse(JSON.stringify(settingsSnapshot.currentAccounts));
+            activeAccountIndex = settingsSnapshot.activeAccountIndex;
+
+            window.renderAccountSelector();
+            window.fillFormWithActiveAccount();
+        }
+
+        settingsSnapshot = null;
+        window.hideSettingsModal();
     };
 
     window.renderAccountSelector = () => {
         const selector = document.getElementById('account-selector');
         if (!selector) return;
+
+        if (activeAccountIndex >= currentAccounts.length) {
+            activeAccountIndex = Math.max(0, currentAccounts.length - 1);
+        }
+
         selector.innerHTML = '';
+
         currentAccounts.forEach((acc, index) => {
             const option = document.createElement('option');
             option.value = index;
@@ -256,14 +320,52 @@
 
     window.switchAccount = () => {
         window.saveFormToArray();
-        activeAccountIndex = parseInt(document.getElementById('account-selector').value);
+        activeAccountIndex = parseInt(document.getElementById('account-selector').value, 10);
         window.fillFormWithActiveAccount();
     };
 
     window.addNewAccount = () => {
         if (currentAccounts.length > 0) window.saveFormToArray();
-        currentAccounts.push({ nip: '', token: '', bankAccount: '', companyName: 'Nowe Konto' });
+
+        currentAccounts.push({
+            nip: '',
+            token: '',
+            bankAccount: '',
+            companyName: 'Nowe Konto'
+        });
+
         activeAccountIndex = currentAccounts.length - 1;
+        window.renderAccountSelector();
+        window.fillFormWithActiveAccount();
+        window.refreshLoggedHeader();
+    };
+
+    window.deleteCurrentAccount = () => {
+        if (currentAccounts.length === 0) return;
+
+        const acc = currentAccounts[activeAccountIndex] || {};
+        const accountLabel = acc.companyName || acc.nip || `Konto ${activeAccountIndex + 1}`;
+
+        const confirmed = window.confirm(`Usunąć konto: ${accountLabel}?`);
+        if (!confirmed) return;
+
+        if (currentAccounts.length === 1) {
+            // zostawiamy jedno puste konto, żeby UI się nie rozsypało
+            currentAccounts = [{
+                nip: '',
+                token: '',
+                bankAccount: '',
+                companyName: ''
+            }];
+            activeAccountIndex = 0;
+        } else {
+            currentAccounts.splice(activeAccountIndex, 1);
+
+            if (activeAccountIndex >= currentAccounts.length) {
+                activeAccountIndex = currentAccounts.length - 1;
+            }
+        }
+
         window.renderAccountSelector();
         window.fillFormWithActiveAccount();
     };
@@ -323,6 +425,7 @@
                 }
                 window.renderAccountSelector();
                 window.fillFormWithActiveAccount();
+                window.refreshLoggedHeader();
             } catch (err) {
                 console.error("Błąd ładowania danych:", err);
             }
@@ -367,13 +470,35 @@
                     return;
                 }
 
-                const validAccounts = currentAccounts.filter(acc => acc.nip && acc.token);
-                const res = await api.saveKSeFData(validAccounts, activeAccountIndex);
+                const validAccounts = [];
+                let newActiveIndex = 0;
+
+                currentAccounts.forEach((acc, index) => {
+                    if (acc.nip && acc.token) {
+                        if (index === activeAccountIndex) {
+                            newActiveIndex = validAccounts.length;
+                        }
+                        validAccounts.push(acc);
+                    }
+                });
+
+                const res = await api.saveKSeFData(validAccounts, newActiveIndex);
 
                 if (res.success) {
-                    displayNip.innerText = validAccounts[activeAccountIndex].nip || '---';
-                    window.closeSettings();
+                    // aktualizacja pamięci frontendu
+                    currentAccounts = validAccounts;
+                    activeAccountIndex = newActiveIndex;
+
+                    // po zapisie snapshot nie jest już potrzebny
+                    settingsSnapshot = null;
+
+                    // odśwież UI
                     window.renderAccountSelector();
+                    window.fillFormWithActiveAccount();
+                    window.refreshLoggedHeader();
+
+                    // tylko zamknij modal, nie cofaj zmian
+                    window.hideSettingsModal();
                 } else {
                     alert("Wystąpił błąd podczas zapisywania ustawień.");
                 }

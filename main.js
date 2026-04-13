@@ -217,17 +217,24 @@ ipcMain.on('print-to-pdf', async (event, data) => {
 
 ipcMain.handle('save-ksef-data', (event, accountsList, activeIndex = 0) => {
     try {
-        let config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath)) : {};
+        let config = fs.existsSync(configPath)
+            ? JSON.parse(fs.readFileSync(configPath, 'utf8'))
+            : {};
 
         const encryptedAccounts = accountsList.map(acc => ({
             ...acc,
             token: safeStorage.encryptString(acc.token).toString('base64')
         }));
 
-        config.accounts = encryptedAccounts;
-        config.activeAccountIndex = activeIndex;
+        const safeActiveIndex =
+            encryptedAccounts.length === 0
+                ? 0
+                : Math.max(0, Math.min(activeIndex, encryptedAccounts.length - 1));
 
-        fs.writeFileSync(configPath, JSON.stringify(config));
+        config.accounts = encryptedAccounts;
+        config.activeAccountIndex = safeActiveIndex;
+
+        fs.writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8');
 
         clearKsefSession();
 
