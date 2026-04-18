@@ -4,6 +4,7 @@ const fs = require('fs');
 const axios = require('axios');
 const forge = require('node-forge');
 const { machineIdSync } = require('node-machine-id');
+
 const iconv = require('iconv-lite');
 
 // --- KONFIGURACJA I ŚCIEŻKI ---
@@ -12,6 +13,15 @@ const PUBLIC_KEY_PATH = path.join(__dirname, 'publicKey.pem');
 const BASE_URL = "https://api.ksef.mf.gov.pl/v2";
 const HWID = machineIdSync();
 const historyPath = path.join(app.getPath('userData'), 'history.json');
+
+const { InvoiceCache } = require('./invoice-cache');
+const invoiceCachePath = path.join(app.getPath('userData'), 'invoice-cache.db');
+const invoiceCache = new InvoiceCache(invoiceCachePath);
+const PAGE_SIZE = 250;
+const CACHE_SYNC_TTL_MS = 15 * 60 * 1000;
+const INITIAL_INCREMENTAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+const MAX_INTERACTIVE_PAGES = 5;
+const CACHE_RETENTION_DAYS = 180;
 
 let mainWindow;
 
@@ -284,111 +294,445 @@ ipcMain.handle('get-ksef-data', () => {
     }
 });
 
+function getActiveAccountFromConfig() {
+    if (!fs.existsSync(configPath)) {
+        throw new Error("Brak pliku konfiguracyjnego.");
+    }
 
-ipcMain.handle('query-invoices', async (event, filters) => {
-    try {
-        const { dateFrom, dateTo, subjectType, contractorName, contractorNip, ksefNumber, invoiceNumber, amountFrom, amountTo, invoiceType, onlyThirdParty } = filters;
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 
-        const accessToken = await getValidAccessToken();
+    let activeAccount;
+    if (config.accounts && config.accounts.length > 0) {
+        const idx = config.activeAccountIndex || 0;
+        activeAccount = config.accounts[idx];
+    } else {
+        activeAccount = config;
+    }
 
-        let ksefSubject = "Subject1";
-        if (subjectType === "Subject2") ksefSubject = "Subject2";
-        if (subjectType === "Subject3") ksefSubject = "Subject3";
-        if (subjectType === "Authorized") ksefSubject = "SubjectAuthorized";
+    if (!activeAccount || !activeAccount.nip) {
+        throw new Error("Brak skonfigurowanego aktywnego konta.");
+    }
 
+    return activeAccount;
+}
+
+function normalizeNip(value) {
+    return String(value || '').replace(/\D/g, '');
+}
+
+function resolveSubjectType(subjectType) {
+    if (subjectType === "Subject2") return "Subject2";
+    if (subjectType === "Subject3") return "Subject3";
+    if (subjectType === "Authorized") return "SubjectAuthorized";
+    return "Subject1";
+}
+
+function mapUiInvoiceTypeToKsef(value) {
+    if (!value || value === 'all') return null;
+
+    const map = {
+        VAT: 'Vat',
+        KOR: 'Kor',
+        ZAL: 'Zal',
+        ROZ: 'Roz',
+        UPR: 'Upr'
+    };
+
+    return map[String(value).toUpperCase()] || value;
+}
+
+function makeInvoicingRange(dateFrom, dateTo) {
+    return {
+        fromIso: `${dateFrom}T00:00:00.000Z`,
+        toIso: `${dateTo}T23:59:59.999Z`
+    };
+}
+
+function buildMetadataRequest(filters, ksefSubject, fromIso, toIso) {
+    const {
+        contractorNip,
+        ksefNumber,
+        invoiceNumber,
+        amountFrom,
+        amountTo,
+        invoiceType
+    } = filters;
+
+    const requestData = {
+        subjectType: ksefSubject,
+        dateRange: {
+            dateType: "Invoicing",
+            from: fromIso,
+            to: toIso
+        }
+    };
+
+    if (ksefNumber && ksefNumber.trim()) {
+        requestData.ksefNumber = ksefNumber.trim();
+    }
+
+    if (invoiceNumber && invoiceNumber.trim()) {
+        requestData.invoiceNumber = invoiceNumber.trim();
+    }
+
+    const sellerNip = normalizeNip(contractorNip);
+    if (sellerNip) {
+        requestData.sellerNip = sellerNip;
+    }
+
+    const ksefInvoiceType = mapUiInvoiceTypeToKsef(invoiceType);
+    if (ksefInvoiceType) {
+        requestData.invoiceTypes = [ksefInvoiceType];
+    }
+
+    if (Number.isFinite(amountFrom) || Number.isFinite(amountTo)) {
+        requestData.amount = {
+            type: "Brutto"
+        };
+
+        if (Number.isFinite(amountFrom)) requestData.amount.from = Number(amountFrom);
+        if (Number.isFinite(amountTo)) requestData.amount.to = Number(amountTo);
+    }
+
+    return requestData;
+}
+
+async function fetchInvoiceMetadataPage({ accessToken, requestData, pageOffset = 0, pageSize = 250, sortOrder = 'Desc' }) {
+    const url = `${BASE_URL}/invoices/query/metadata?pageOffset=${pageOffset}&pageSize=${pageSize}&sortOrder=${sortOrder}`;
+
+    const response = await axios.post(url, requestData, {
+        headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+        }
+    });
+
+    return response.data;
+}
+
+function getDiffInDays(dateFrom, dateTo) {
+    const start = new Date(`${dateFrom}T00:00:00.000Z`);
+    const end = new Date(`${dateTo}T23:59:59.999Z`);
+    return Math.max(1, Math.ceil((end - start) / (24 * 60 * 60 * 1000)));
+}
+
+function shouldFetchFullRange(filters) {
+    if (filters.ksefNumber?.trim()) return true;
+    if (filters.invoiceNumber?.trim()) return true;
+    return getDiffInDays(filters.dateFrom, filters.dateTo) <= 1;
+}
+
+async function ensureIncrementalSync({ accessToken, accountNip, subjectType }) {
+    const existingState = invoiceCache.getSyncState(accountNip, subjectType);
+    const nowMs = Date.now();
+
+
+    if (existingState?.synced_at) {
+        const age = nowMs - new Date(existingState.synced_at).getTime();
+        if (age < CACHE_SYNC_TTL_MS) {
+            return { success: true, skipped: true, saved: 0 };
+        }
+    }
+
+    let currentFromIso = existingState?.last_permanent_storage_date
+        || new Date(nowMs - INITIAL_INCREMENTAL_LOOKBACK_MS).toISOString();
+
+    const nowIso = new Date(nowMs).toISOString();
+    let pageOffset = 0;
+    let totalSaved = 0;
+    let lastPermanentStorageDate = existingState?.last_permanent_storage_date || null;
+    let lastHwmDate = existingState?.last_hwm_date || null;
+
+    while (true) {
         const requestData = {
-            "subjectType": ksefSubject,
-            "dateRange": {
-                "dateType": "Invoicing", // Szukamy po dacie napłyniecia do ksef
-                "from": `${dateFrom}T00:00:00Z`,
-                "to": `${dateTo}T23:59:59Z`
+            subjectType,
+            dateRange: {
+                dateType: 'PermanentStorage',
+                from: currentFromIso,
+                to: nowIso,
+                restrictToPermanentStorageHwmDate: true
             }
         };
 
-        // Zmienne do obsługi stronicowania (paginacji)
-        let allInvoices = [];
-        let pageOffset = 0;
-        const pageSize = 100;
-        let hasMore = true; // Flaga mówiąca czy mamy pytać o kolejną stronę
-
-        // Pętla pobierająca faktury paczka po paczce (po 100 sztuk)
-        while (hasMore) {
-            const url = `${BASE_URL}/invoices/query/metadata?pageOffset=${pageOffset}&pageSize=${pageSize}`;
-
-            const queryRes = await axios.post(url, requestData, {
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`,
-                    'Content-Type': 'application/json'
-                }
+        let data;
+        try {
+            data = await fetchInvoiceMetadataPage({
+                accessToken,
+                requestData,
+                pageOffset,
+                pageSize: PAGE_SIZE,
+                sortOrder: 'Asc'
             });
+        } catch (error) {
+            const message = error.response?.data?.status?.description || error.message || '';
+            if (String(message).includes('PermanentStorageHwmDate')) {
+                invoiceCache.setSyncState(
+                    accountNip,
+                    subjectType,
+                    existingState?.last_permanent_storage_date || currentFromIso,
+                    existingState?.last_hwm_date || null
+                );
+                return { success: true, skipped: true, saved: 0 };
+            }
+            throw error;
+        }
 
-            // 1. Wyciągamy faktury z tej konkretnej strony
-            const currentList = queryRes.data.invoices || [];
-
-            // 2. Dodajemy je do naszej wielkiej listy wszystkich faktur
-            allInvoices = allInvoices.concat(currentList);
-
-            // 3. Sprawdzamy w odpowiedzi serwera KSeF, czy są jeszcze kolejne faktury
-            if (queryRes.data.hasMore) {
-                // Jeśli serwer mówi "jest więcej", to każemy skryptowi pobrać następną stronę
-                pageOffset++;
-            } else {
-                // Jeśli serwer mówi "to wszystko", przerywamy pętlę
-                hasMore = false;
+        const invoices = data.invoices || [];
+        if (invoices.length > 0) {
+            totalSaved += invoiceCache.upsertInvoices(accountNip, subjectType, invoices);
+            const lastInvoice = invoices[invoices.length - 1];
+            if (lastInvoice?.permanentStorageDate) {
+                lastPermanentStorageDate = new Date(lastInvoice.permanentStorageDate).toISOString();
             }
         }
 
-        // --- FILTROWANIE PO STRONIE APLIKACJI ---
-        // Teraz filtrujemy naszą zebraną paczkę faktur (allInvoices) według ustawień klienta
-        let filteredList = allInvoices.map(item => ({
-            ksefReferenceNumber: item.ksefNumber || "-",
-            issueDate: item.issueDate || "-",
-            invoicingDate: item.invoicingDate || "-",
-            net: parseFloat(item.netAmount) || 0,
-            gross: parseFloat(item.grossAmount) || 0,
-            sellerName: item.subjectBy?.name || item.seller?.name || "Nieznany",
-            sellerNip: item.subjectBy?.nip || item.seller?.nip || "---",
-            invoiceNumber: item.invoiceNumber || "-",
-            type: item.invoiceType || "VAT",
-            hasThirdParty: Array.isArray(item.thirdSubjects) && item.thirdSubjects.length > 0
-        })).filter(inv => {
-            const matchKsef = !ksefNumber || inv.ksefReferenceNumber.includes(ksefNumber);
-            const matchInvNum = !invoiceNumber || inv.invoiceNumber.toLowerCase().includes(invoiceNumber.toLowerCase());
-            const matchName = !contractorName || inv.sellerName.toLowerCase().includes(contractorName.toLowerCase());
-            const matchNip = !contractorNip || inv.sellerNip.includes(contractorNip);
-            const matchAmount = inv.gross >= amountFrom && inv.gross <= amountTo;
-            const matchType = invoiceType === "all" || (inv.type && inv.type.toUpperCase() === invoiceType.toUpperCase());
-            const matchThird = !onlyThirdParty || inv.hasThirdParty;
+        if (data.permanentStorageHwmDate) {
+            lastHwmDate = new Date(data.permanentStorageHwmDate).toISOString();
+        }
 
-            return matchKsef && matchInvNum && matchName && matchNip && matchAmount && matchType && matchThird;
+        if (!data.hasMore) {
+            break;
+        }
+
+        if (data.isTruncated) {
+            if (!lastPermanentStorageDate) {
+                break;
+            }
+            currentFromIso = lastPermanentStorageDate;
+            pageOffset = 0;
+            continue;
+        }
+
+        pageOffset += 1;
+        await sleep(250);
+    }
+
+    invoiceCache.setSyncState(
+        accountNip,
+        subjectType,
+        lastPermanentStorageDate || currentFromIso,
+        lastHwmDate
+    );
+
+    return { success: true, skipped: false, saved: totalSaved };
+}
+
+async function fetchAndCacheRequestedRange({
+                                               accessToken,
+                                               accountNip,
+                                               subjectType,
+                                               filters,
+                                               fromIso,
+                                               toIso
+                                           }) {
+    const requestData = buildMetadataRequest(filters, subjectType, fromIso, toIso);
+    const fetchFull = shouldFetchFullRange(filters);
+
+    let pageOffset = 0;
+    let pagesFetched = 0;
+    let complete = false;
+    let anyHasMore = false;
+    let anyTruncated = false;
+
+    while (true) {
+        const data = await fetchInvoiceMetadataPage({
+            accessToken,
+            requestData,
+            pageOffset,
+            pageSize: PAGE_SIZE,
+            sortOrder: 'Desc'
         });
 
-        return { success: true, invoiceList: filteredList };
+        invoiceCache.upsertInvoices(accountNip, subjectType, data.invoices || []);
 
-    } catch (error) {
-        // --- PRZECHWYTYWANIE BŁĘDU 429 (TOO MANY REQUESTS) ---
-        if (error.response && error.response.status === 429) {
-            const errorData = error.response.data;
-            let blockMessage = "Przekroczono limit zapytań do KSeF.";
+        pagesFetched += 1;
+        anyHasMore = anyHasMore || !!data.hasMore;
+        anyTruncated = anyTruncated || !!data.isTruncated;
 
-            // Szukamy w odpowiedzi z KSeF dokładnego czasu blokady
-            if (errorData?.status?.details && errorData.status.details.length > 0) {
-                // details[0] to zazwyczaj: "Przekroczono limit... Spróbuj ponownie po X minutach..."
-                blockMessage = errorData.status.details[0];
-            }
+        if (!data.hasMore && !data.isTruncated) {
+            complete = true;
+            break;
+        }
 
-            console.warn("KSeF Rate Limit Hit:", blockMessage);
+        if (!fetchFull) {
+            break;
+        }
+
+        if (pagesFetched >= MAX_INTERACTIVE_PAGES) {
+            break;
+        }
+
+        if (data.isTruncated) {
+            break;
+        }
+
+        pageOffset += 1;
+        await sleep(250);
+    }
+
+    if (complete) {
+        invoiceCache.markRangeCovered(accountNip, subjectType, 'Invoicing', fromIso, toIso);
+    }
+
+    return {
+        complete,
+        partial: !complete,
+        pagesFetched,
+        warning: complete
+            ? null
+            : (
+                anyTruncated
+                    ? 'Wynik został ucięty po stronie KSeF. Zawęź zakres dat.'
+                    : 'Zakres nie został pobrany w całości. Zawęź zakres dat albo wyszukaj dokładniej.'
+            )
+    };
+}
+
+ipcMain.handle('clear-invoice-cache', async () => {
+    try {
+        const result = invoiceCache.clearAll();
+        return {
+            success: true,
+            ...result
+        };
+    } catch (e) {
+        return {
+            success: false,
+            error: e.message
+        };
+    }
+});
+
+ipcMain.handle('query-invoices', async (event, filters) => {
+    try {
+        const {
+            dateFrom,
+            dateTo,
+            subjectType,
+            contractorName,
+            contractorNip,
+            ksefNumber,
+            invoiceNumber,
+            amountFrom,
+            amountTo,
+            invoiceType,
+            onlyThirdParty
+        } = filters;
+
+        const activeAccount = getActiveAccountFromConfig();
+        const accountNip = normalizeNip(activeAccount.nip);
+        const ksefSubject = resolveSubjectType(subjectType);
+        const { fromIso, toIso } = makeInvoicingRange(dateFrom, dateTo);
+
+        let accessToken = null;
+
+        // 1. Cichy sync przyrostowy po PermanentStorage, tylko jeśli stary
+        const syncState = invoiceCache.getSyncState(accountNip, ksefSubject);
+        const syncIsFresh = syncState?.synced_at
+            && (Date.now() - new Date(syncState.synced_at).getTime()) < CACHE_SYNC_TTL_MS;
+
+        if (!syncIsFresh) {
+            accessToken = await getValidAccessToken();
+            await ensureIncrementalSync({
+                accessToken,
+                accountNip,
+                subjectType: ksefSubject
+            });
+        }
+
+        // 2. Najpierw lokalna baza
+        let localResults = invoiceCache.searchInvoices({
+            accountNip,
+            subjectType: ksefSubject,
+            dateFromIso: fromIso,
+            dateToIso: toIso,
+            contractorName,
+            contractorNip,
+            ksefNumber,
+            invoiceNumber,
+            amountFrom,
+            amountTo,
+            invoiceType: mapUiInvoiceTypeToKsef(invoiceType),
+            onlyThirdParty
+        });
+
+        // 3. Jeśli ten zakres był już kompletnie pobrany, oddajemy lokalnie
+        const rangeCovered = invoiceCache.isRangeCovered(
+            accountNip,
+            ksefSubject,
+            'Invoicing',
+            fromIso,
+            toIso
+        );
+
+        if (rangeCovered) {
             return {
-                success: false,
-                error: `Ministerstwo Finansów tymczasowo zablokowało pobieranie.\n\n${blockMessage}`
+                success: true,
+                invoiceList: localResults,
+                source: 'local-cache'
             };
         }
 
-        // --- STANDARDOWE BŁĘDY ---
-        const errorMsg = error.response?.data?.status?.description || error.message;
-        console.error("Query Error:", error.response?.data || error.message);
+        // 4. Jeśli nie był, dobieramy go z MF i zapisujemy
+        if (!accessToken) {
+            accessToken = await getValidAccessToken();
+        }
 
-        return { success: false, error: `Błąd komunikacji z serwerem MF:\n${errorMsg}` };
+        const remoteFetch = await fetchAndCacheRequestedRange({
+            accessToken,
+            accountNip,
+            subjectType: ksefSubject,
+            filters,
+            fromIso,
+            toIso
+        });
+
+        // 5. Ponowny odczyt już z lokalnej bazy
+        localResults = invoiceCache.searchInvoices({
+            accountNip,
+            subjectType: ksefSubject,
+            dateFromIso: fromIso,
+            dateToIso: toIso,
+            contractorName,
+            contractorNip,
+            ksefNumber,
+            invoiceNumber,
+            amountFrom,
+            amountTo,
+            invoiceType: mapUiInvoiceTypeToKsef(invoiceType),
+            onlyThirdParty
+        });
+
+        return {
+            success: true,
+            invoiceList: localResults,
+            source: remoteFetch.complete ? 'local+remote-complete' : 'local+remote-partial',
+            warning: remoteFetch.warning || null
+        };
+
+    } catch (error) {
+        if (error.response && error.response.status === 429) {
+            const errorData = error.response.data;
+            const retryAfter = error.response.headers?.['retry-after'];
+            let blockMessage = "Przekroczono limit zapytań do KSeF.";
+
+            if (errorData?.status?.details && errorData.status.details.length > 0) {
+                blockMessage = errorData.status.details[0];
+            }
+
+            return {
+                success: false,
+                error: `Ministerstwo Finansów tymczasowo zablokowało pobieranie.\n\n${blockMessage}`,
+                retryAfter: retryAfter || null
+            };
+        }
+
+        const errorMsg = error.response?.data?.status?.description || error.message;
+
+        return {
+            success: false,
+            error: `Błąd komunikacji z serwerem MF:\n${errorMsg}`
+        };
     }
 });
 
@@ -557,7 +901,16 @@ ipcMain.handle('mark-exported-pli', (event, ksefNumbers) => {
 });
 
 // --- CYKL ŻYCIA APLIKACJI ---
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+    try {
+        const purgeResult = invoiceCache.purgeOlderThan(CACHE_RETENTION_DAYS);
+        console.log('Cache purge result:', purgeResult);
+    } catch (e) {
+        console.error('Błąd czyszczenia starego cache:', e);
+    }
+
+    createWindow();
+});
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
