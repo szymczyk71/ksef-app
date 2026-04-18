@@ -25,7 +25,9 @@ jobs:
           cache: npm
 
       - name: Instalacja paczek NPM
-        run: npm ci
+        # ZMIANA: Zamiast 'npm ci' używamy 'npm install',
+        # aby uniknąć konfliktów z pakietami systemowymi (np. Mac vs Windows)
+        run: npm install
 
       - name: Rebuild natywnych modułów Electron
         run: npm run rebuild
