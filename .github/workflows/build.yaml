@@ -34,12 +34,15 @@ jobs:
 
       - name: Budowanie (.exe)
         if: matrix.os == 'windows-latest'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # <--- DODANO HASŁO GITHUBA
         run: npm run build:win
 
       - name: Budowanie (.dmg)
         if: matrix.os == 'macos-latest'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # <--- DODANO HASŁO GITHUBA
         run: npm run build:mac
 
       - name: Zapisywanie gotowych plików
