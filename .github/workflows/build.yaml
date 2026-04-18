@@ -1,6 +1,5 @@
 name: Build KSeF Installers
 
-# Uruchamia się automatycznie po wysłaniu kodu, albo ręcznie z panelu
 on:
   push:
     branches: [ main, master ]
@@ -8,9 +7,10 @@ on:
 
 jobs:
   build:
-    # Serwery odpalą tę pracę podwójnie: raz na Windowsie, raz na Macu
     runs-on: ${{ matrix.os }}
+
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
 
@@ -21,24 +21,25 @@ jobs:
       - name: Instalacja Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
+          cache: npm
 
       - name: Instalacja paczek NPM
-        run: npm install
+        run: npm ci
 
-      # Skrypt dla Windowsa (wykona się tylko na wirtualnym Windowsie)
+      - name: Rebuild natywnych modułów Electron
+        run: npm run rebuild
+
       - name: Budowanie (.exe)
         if: matrix.os == 'windows-latest'
         run: npm run build:win
 
-      # Skrypt dla Maca (wykona się tylko na wirtualnym Macu)
       - name: Budowanie (.dmg)
         if: matrix.os == 'macos-latest'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npm run build:mac
 
-      # Zapakowanie gotowych instalatorów, żebyś mógł je pobrać
       - name: Zapisywanie gotowych plików
         uses: actions/upload-artifact@v4
         with:
@@ -46,3 +47,4 @@ jobs:
           path: |
             dist/*.exe
             dist/*.dmg
+          if-no-files-found: warn

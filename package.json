@@ -1,6 +1,6 @@
 {
   "name": "ksef-app",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": "Szymon",
   "description": "KSeF Manager Client",
   "main": "main.js",
@@ -8,7 +8,8 @@
     "start": "electron .",
     "build": "electron-builder --publish never",
     "build:win": "electron-builder --win --publish never",
-    "build:mac": "electron-builder --mac --publish never"
+    "build:mac": "electron-builder --mac --publish never",
+    "rebuild": "electron-rebuild -f -w better-sqlite3"
   },
   "build": {
     "appId": "com.twojanazwa.ksefmanager",
@@ -37,6 +38,7 @@
     }
   },
   "devDependencies": {
+    "@electron/rebuild": "^3.7.2",
     "electron": "^41.0.3",
     "electron-builder": "^26.8.1"
   },
