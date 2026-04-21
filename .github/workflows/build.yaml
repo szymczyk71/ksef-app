@@ -3,11 +3,14 @@ name: Build KSeF Mac Installer
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch:
+  workflow_dispatch: # Pozwala odpalić build ręcznie przyciskiem
 
 jobs:
   build-mac:
     runs-on: macos-latest
+
+    permissions: # WAŻNE: Daje uprawnienia do tworzenia wydań
+      contents: write
 
     steps:
       - name: Pobieranie kodu
@@ -33,12 +36,12 @@ jobs:
 
       - name: Tworzenie Wydania (GitHub Release)
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
-            files: dist/*.dmg
-            tag_name: v${{ github.run_number }}
-            name: Release v${{ github.run_number }}
-            draft: false
-            prerelease: false
+          files: dist/*.dmg
+          # Tworzy tag na podstawie numeru builda, np. v12
+          tag_name: v${{ github.run_number }}
+          name: Wydanie v${{ github.run_number }}
+          draft: false
+          prerelease: false
         env:
-            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
