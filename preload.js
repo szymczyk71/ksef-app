@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld('api', {
     printKsefToPdf: (htmlContent, ksefNumber) => ipcRenderer.send('print-to-pdf', { html: htmlContent, ksefNumber: ksefNumber }),
     getExportedPli: () => ipcRenderer.invoke('get-exported-pli'),
     markExportedPli: (numbers) => ipcRenderer.invoke('mark-exported-pli', numbers),
-    syncInvoiceCache: (options) => ipcRenderer.invoke('sync-invoice-cache', options),
     clearInvoiceCache: () => ipcRenderer.invoke('clear-invoice-cache'),
+    onBackgroundChunk: (callback) => ipcRenderer.on('invoices-background-chunk', (_event, value) => callback(value)),
+    onBackgroundWarning: (callback) => ipcRenderer.on('invoices-background-warning', (_event, value) => callback(value)),
+    onBackgroundComplete: (callback) => ipcRenderer.on('invoices-background-complete', (_event, value) => callback(value)),
+    onBackgroundError: (callback) => ipcRenderer.on('invoices-background-error', (_event, value) => callback(value)),
 });

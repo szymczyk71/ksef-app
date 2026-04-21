@@ -1,4 +1,4 @@
-name: Build KSeF Installers
+name: Build KSeF Mac Installer
 
 on:
   push:
@@ -6,13 +6,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
+  build-mac:
+    # Budujemy tylko na macOS, aby oszczędzać miejsce i minuty
+    runs-on: macos-latest
 
     steps:
       - name: Pobieranie kodu
@@ -25,32 +21,24 @@ jobs:
           cache: npm
 
       - name: Instalacja paczek NPM
-        # ZMIANA: Zamiast 'npm ci' używamy 'npm install',
-        # aby uniknąć konfliktów z pakietami systemowymi (np. Mac vs Windows)
+        # install jest bezpieczniejszy przy budowaniu międzyplatformowym w Electronie
         run: npm install
 
       - name: Rebuild natywnych modułów Electron
         run: npm run rebuild
 
-      - name: Budowanie (.exe)
-        if: matrix.os == 'windows-latest'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # <--- DODANO HASŁO GITHUBA
-        run: npm run build:win
-
       - name: Budowanie (.dmg)
-        if: matrix.os == 'macos-latest'
         env:
+          # Wyłączamy auto-discovery tożsamości, jeśli nie masz wykupionego certyfikatu Apple
           CSC_IDENTITY_AUTO_DISCOVERY: false
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # <--- DODANO HASŁO GITHUBA
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run build:mac
 
-      - name: Zapisywanie gotowych plików
-        uses: actions/upload-artifact@v4
+      - name: Przesyłanie na Google Drive
+        # Używamy sprawdzonej akcji do przesyłania plików na GDrive
+        uses: adityak74/google-drive-upload-git-action@main
         with:
-          name: KSeF-Installer-${{ matrix.os }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-          if-no-files-found: warn
-          retention-days: 5
+          credentials: ${{ secrets.GDRIVE_CREDENTIALS }}
+          filename: dist/*.dmg
+          folderId: ${{ secrets.GDRIVE_FOLDER_ID }}
+          overwrite: "true" # Nadpisuje plik o tej samej nazwie na dysku

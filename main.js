@@ -22,6 +22,7 @@ const CACHE_SYNC_TTL_MS = 15 * 60 * 1000;
 const INITIAL_INCREMENTAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const MAX_INTERACTIVE_PAGES = 5;
 const CACHE_RETENTION_DAYS = 180;
+const activeBackgroundSyncs = new Set();
 
 let mainWindow;
 
@@ -54,39 +55,63 @@ let activeKsefSession = {
 async function getValidAccessToken() {
     const NOW = Date.now();
 
-    const config = JSON.parse(fs.readFileSync(configPath));
-
-    let activeAccount;
-    if (config.accounts && config.accounts.length > 0) {
-        const idx = config.activeAccountIndex || 0;
-        activeAccount = config.accounts[idx];
-    } else {
-        activeAccount = config; // fallback dla starego configu
+    // 1. Bezpieczne wczytanie konfiguracji
+    let config;
+    try {
+        const fileData = fs.readFileSync(configPath, 'utf8');
+        config = JSON.parse(fileData);
+    } catch (err) {
+        throw new Error("Nie udało się odczytać pliku konfiguracji. Sprawdź, czy plik istnieje.");
     }
 
-    if (!activeAccount || !activeAccount.nip) {
-        throw new Error("Brak skonfigurowanego konta.");
+    // 2. Wybór aktywnego konta
+    let activeAccount = null;
+    if (config.accounts && Array.isArray(config.accounts) && config.accounts.length > 0) {
+        const idx = config.activeAccountIndex || 0;
+        activeAccount = config.accounts[idx];
+    } else if (config.nip && config.token) {
+        activeAccount = config; // Fallback dla starego formatu
+    }
+
+    if (!activeAccount || !activeAccount.nip || !activeAccount.token) {
+        throw new Error("Brak skonfigurowanego konta lub tokenu KSeF.");
     }
 
     const NIP = activeAccount.nip.replace(/[^0-9]/g, '');
 
-    // Sprawdzamy, czy mamy aktywną sesję dla TEGO SAMEGO NIP-u
+    // 3. Sprawdzenie istniejącej sesji w pamięci RAM
     if (
         activeKsefSession.accessToken &&
         activeKsefSession.nip === NIP &&
-        activeKsefSession.expiresAt > NOW + (5 * 60 * 1000)
+        activeKsefSession.expiresAt > NOW + (5 * 60 * 1000) // Bufor 5 minut przed wygaśnięciem
     ) {
+        console.log("Używam aktywnego Access Tokenu z pamięci.");
         return activeKsefSession.accessToken;
     }
 
-    const TOKEN = safeStorage.decryptString(Buffer.from(activeAccount.token, 'base64'));
+    // 4. Deszyfrowanie tokenu autoryzacyjnego (Klucza stałego)
+    let plainAuthToken;
+    try {
+        if (!safeStorage.isEncryptionAvailable()) {
+            throw new Error("Szyfrowanie systemowe (safeStorage) jest niedostępne.");
+        }
+        const buffer = Buffer.from(activeAccount.token, 'base64');
+        plainAuthToken = safeStorage.decryptString(buffer);
+    } catch (err) {
+        throw new Error("Błąd deszyfrowania tokenu. Prawdopodobnie klucz został zapisany przez innego użytkownika lub na innym komputerze.");
+    }
 
+    console.log(`Rozpoczynam logowanie do KSeF dla NIP: ${NIP}...`);
+
+    // 5. KSeF Handshake: Krok 1 - Challenge
     const chalRes = await axios.post(`${BASE_URL}/auth/challenge`, {
         contextIdentifier: { type: 'Nip', value: NIP }
     });
 
-    const encryptedToken = encryptToken(TOKEN, chalRes.data.timestampMs);
+    // 6. KSeF Handshake: Krok 2 - Szyfrowanie tokenu (używając timestampu z MF)
+    const encryptedToken = encryptToken(plainAuthToken, chalRes.data.timestampMs);
 
+    // 7. KSeF Handshake: Krok 3 - Inicjalizacja sesji (InitToken)
     const authRes = await axios.post(`${BASE_URL}/auth/ksef-token`, {
         challenge: chalRes.data.challenge,
         contextIdentifier: { type: 'Nip', value: NIP },
@@ -96,33 +121,48 @@ async function getValidAccessToken() {
     const { referenceNumber } = authRes.data;
     const authToken = authRes.data.authenticationToken.token;
 
+    // 8. KSeF Handshake: Krok 4 - Polling (czekanie aż MF otworzy sesję)
     let isReady = false;
     for (let i = 0; i < 15; i++) {
         await sleep(1000);
         const st = await axios.get(`${BASE_URL}/auth/${referenceNumber}`, {
-            headers: { Authorization: `Bearer ${authToken}` }
+            headers: {
+                'Authorization': `Bearer ${authToken}`,
+                'Content-Type': 'application/json'
+            }
         });
 
-        if (st.data.status?.code === 200 || st.data.processingCode === 200) {
+        // MF zwraca status 200 w kodzie odpowiedzi lub w polu processingCode
+        if (st.status === 200 && (st.data.status?.code === 200 || st.data.processingCode === 200)) {
             isReady = true;
             break;
+        }
+
+        if (st.data.processingCode === 405) {
+            throw new Error("MF: Sesja odrzucona (Błędny token lub brak uprawnień).");
         }
     }
 
     if (!isReady) {
-        throw new Error("Ministerstwo Finansów: Timeout otwierania sesji.");
+        throw new Error("Ministerstwo Finansów: Przekroczono czas oczekiwania na otwarcie sesji.");
     }
 
+    // 9. KSeF Handshake: Krok 5 - Redeem (wymiana na ostateczny Access Token)
     const redRes = await axios.post(`${BASE_URL}/auth/token/redeem`, {}, {
-        headers: { Authorization: `Bearer ${authToken}` }
+        headers: {
+            'Authorization': `Bearer ${authToken}`,
+            'Content-Type': 'application/json'
+        }
     });
 
     const newAccessToken = redRes.data.accessToken.token;
 
+    // 10. Zapisanie nowej sesji do pamięci podręcznej (RAM)
     activeKsefSession.accessToken = newAccessToken;
-    activeKsefSession.expiresAt = NOW + (100 * 60 * 1000);
+    activeKsefSession.expiresAt = NOW + (100 * 60 * 1000); // Sesje MF trwają zazwyczaj ok. 2h
     activeKsefSession.nip = NIP;
 
+    console.log("Pomyślnie uzyskano nowy Access Token.");
     return newAccessToken;
 }
 
@@ -605,19 +645,7 @@ ipcMain.handle('clear-invoice-cache', async () => {
 
 ipcMain.handle('query-invoices', async (event, filters) => {
     try {
-        const {
-            dateFrom,
-            dateTo,
-            subjectType,
-            contractorName,
-            contractorNip,
-            ksefNumber,
-            invoiceNumber,
-            amountFrom,
-            amountTo,
-            invoiceType,
-            onlyThirdParty
-        } = filters;
+        const { dateFrom, dateTo, subjectType, contractorName, contractorNip, ksefNumber, invoiceNumber, amountFrom, amountTo, invoiceType, onlyThirdParty } = filters;
 
         const activeAccount = getActiveAccountFromConfig();
         const accountNip = normalizeNip(activeAccount.nip);
@@ -626,113 +654,68 @@ ipcMain.handle('query-invoices', async (event, filters) => {
 
         let accessToken = null;
 
-        // 1. Cichy sync przyrostowy po PermanentStorage, tylko jeśli stary
+        // 1. Cichy sync przyrostowy po PermanentStorage
         const syncState = invoiceCache.getSyncState(accountNip, ksefSubject);
-        const syncIsFresh = syncState?.synced_at
-            && (Date.now() - new Date(syncState.synced_at).getTime()) < CACHE_SYNC_TTL_MS;
+        const syncIsFresh = syncState?.synced_at && (Date.now() - new Date(syncState.synced_at).getTime()) < CACHE_SYNC_TTL_MS;
 
         if (!syncIsFresh) {
             accessToken = await getValidAccessToken();
-            await ensureIncrementalSync({
-                accessToken,
-                accountNip,
-                subjectType: ksefSubject
-            });
+            await ensureIncrementalSync({ accessToken, accountNip, subjectType: ksefSubject });
         }
 
-        // 2. Najpierw lokalna baza
-        let localResults = invoiceCache.searchInvoices({
-            accountNip,
-            subjectType: ksefSubject,
-            dateFromIso: fromIso,
-            dateToIso: toIso,
-            contractorName,
-            contractorNip,
-            ksefNumber,
-            invoiceNumber,
-            amountFrom,
-            amountTo,
-            invoiceType: mapUiInvoiceTypeToKsef(invoiceType),
-            onlyThirdParty
+        // 2. Najpierw wyciągamy co się da z LOKALNEJ bazy
+        const localResults = invoiceCache.searchInvoices({
+            accountNip, subjectType: ksefSubject, dateFromIso: fromIso, dateToIso: toIso,
+            contractorName, contractorNip, ksefNumber, invoiceNumber, amountFrom, amountTo,
+            invoiceType: mapUiInvoiceTypeToKsef(invoiceType), onlyThirdParty
         });
 
-        // 3. Jeśli ten zakres był już kompletnie pobrany, oddajemy lokalnie
-        const rangeCovered = invoiceCache.isRangeCovered(
-            accountNip,
-            ksefSubject,
-            'Invoicing',
-            fromIso,
-            toIso
-        );
+        // 3. Sprawdzamy czy zakres jest pełny
+        const rangeCovered = invoiceCache.isRangeCovered(accountNip, ksefSubject, 'Invoicing', fromIso, toIso);
 
         if (rangeCovered) {
             return {
                 success: true,
                 invoiceList: localResults,
-                source: 'local-cache'
+                source: 'local-cache',
+                isComplete: true
             };
         }
 
-        // 4. Jeśli nie był, dobieramy go z MF i zapisujemy
-        if (!accessToken) {
-            accessToken = await getValidAccessToken();
+        // 4. Jeśli brakuje części faktur, odpalamy pobieranie w tle (BEZ AWAIT!)
+        const syncKey = `${accountNip}-${ksefSubject}-${fromIso}-${toIso}`;
+
+        if (!activeBackgroundSyncs.has(syncKey)) {
+            activeBackgroundSyncs.add(syncKey);
+
+            if (!accessToken) {
+                accessToken = await getValidAccessToken();
+            }
+
+            // Puszczamy w tło. Ważne: przekazujemy 'event', by móc odsyłać wiadomości
+            fetchAndCacheInBackground(event, {
+                accessToken, accountNip, subjectType: ksefSubject, filters, fromIso, toIso, syncKey
+            }).catch(e => console.error("Tło rzuciło nieobsłużony błąd:", e));
         }
 
-        const remoteFetch = await fetchAndCacheRequestedRange({
-            accessToken,
-            accountNip,
-            subjectType: ksefSubject,
-            filters,
-            fromIso,
-            toIso
-        });
-
-        // 5. Ponowny odczyt już z lokalnej bazy
-        localResults = invoiceCache.searchInvoices({
-            accountNip,
-            subjectType: ksefSubject,
-            dateFromIso: fromIso,
-            dateToIso: toIso,
-            contractorName,
-            contractorNip,
-            ksefNumber,
-            invoiceNumber,
-            amountFrom,
-            amountTo,
-            invoiceType: mapUiInvoiceTypeToKsef(invoiceType),
-            onlyThirdParty
-        });
-
+        // 5. Zwracamy to, co mamy lokalnie NATYCHMIAST do widoku
         return {
             success: true,
             invoiceList: localResults,
-            source: remoteFetch.complete ? 'local+remote-complete' : 'local+remote-partial',
-            warning: remoteFetch.warning || null
+            source: 'local-partial',
+            isComplete: false,
+            message: "Szukam kolejnych faktur w KSeF. Pojawią się za chwilę na liście..."
         };
 
     } catch (error) {
+        // Ten catch wyłapie tylko błędy z ensureIncrementalSync lub błędy autoryzacji
         if (error.response && error.response.status === 429) {
-            const errorData = error.response.data;
-            const retryAfter = error.response.headers?.['retry-after'];
-            let blockMessage = "Przekroczono limit zapytań do KSeF.";
-
-            if (errorData?.status?.details && errorData.status.details.length > 0) {
-                blockMessage = errorData.status.details[0];
-            }
-
             return {
                 success: false,
-                error: `Ministerstwo Finansów tymczasowo zablokowało pobieranie.\n\n${blockMessage}`,
-                retryAfter: retryAfter || null
+                error: "Przekroczono limit zapytań do KSeF (przy pierwszej próbie synchronizacji). Poczekaj chwilę."
             };
         }
-
-        const errorMsg = error.response?.data?.status?.description || error.message;
-
-        return {
-            success: false,
-            error: `Błąd komunikacji z serwerem MF:\n${errorMsg}`
-        };
+        return { success: false, error: `Błąd początkowy: ${error.message}` };
     }
 });
 
