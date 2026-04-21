@@ -35,10 +35,10 @@ jobs:
         run: npm run build:mac
 
       - name: Przesyłanie na Google Drive
-        # Używamy sprawdzonej akcji do przesyłania plików na GDrive
-        uses: adityak74/google-drive-upload-git-action@main
+          # Ta akcja jest napisana w JS, więc zadziała na macOS
+        uses: T-vK/google-drive-upload-git-action@v1
         with:
-          credentials: ${{ secrets.GDRIVE_CREDENTIALS }}
-          filename: dist/*.dmg
-          folderId: ${{ secrets.GDRIVE_FOLDER_ID }}
-          overwrite: "true" # Nadpisuje plik o tej samej nazwie na dysku
+            credentials: ${{ secrets.GDRIVE_CREDENTIALS }}
+            filename: dist/*.dmg
+            folderId: ${{ secrets.GDRIVE_FOLDER_ID }}
+            overwrite: "true"
