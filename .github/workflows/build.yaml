@@ -31,59 +31,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run build:mac
 
-      - name: Przesyłanie na Google Drive (Node.js script)
+      - name: Tworzenie Wydania (GitHub Release)
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+            files: dist/*.dmg
+            tag_name: v${{ github.run_number }}
+            name: Release v${{ github.run_number }}
+            draft: false
+            prerelease: false
         env:
-          GDRIVE_CREDENTIALS: ${{ secrets.GDRIVE_CREDENTIALS }}
-          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
-        run: |
-          # 1. Instalacja oficjalnej biblioteki Google
-          npm install googleapis
-          
-          # 2. Uruchomienie skryptu wysyłającego
-          node -e "
-          const fs = require('fs');
-          const path = require('path');
-          const { google } = require('googleapis');
-
-          async function upload() {
-            try {
-              console.log('Inicjalizacja autoryzacji Google...');
-              const auth = new google.auth.GoogleAuth({
-                credentials: JSON.parse(process.env.GDRIVE_CREDENTIALS),
-                scopes: ['https://www.googleapis.com/auth/drive.file'],
-              });
-              const drive = google.drive({ version: 'v3', auth });
-          
-              const distPath = path.join(process.cwd(), 'dist');
-              if (!fs.existsSync(distPath)) throw new Error('Folder dist nie istnieje!');
-          
-              const files = fs.readdirSync(distPath).filter(f => f.endsWith('.dmg'));
-              if (files.length === 0) throw new Error('Nie znaleziono pliku .dmg w folderze dist!');
-
-              for (const file of files) {
-                console.log('Przygotowanie do wysyłki: ' + file);
-                const filePath = path.join(distPath, file);
-          
-                const fileMetadata = {
-                  name: file,
-                  parents: [process.env.GDRIVE_FOLDER_ID],
-                };
-                const media = {
-                  mimeType: 'application/x-apple-diskimage',
-                  body: fs.createReadStream(filePath),
-                };
-
-                const res = await drive.files.create({
-                  requestBody: fileMetadata,
-                  media: media,
-                  fields: 'id',
-                });
-                console.log('Sukces! Plik przesłany. ID na Google Drive: ' + res.data.id);
-              }
-            } catch (err) {
-              console.error('BŁĄD KRYTYCZNY:', err.message);
-              process.exit(1);
-            }
-          }
-          upload();
-          "
+            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
