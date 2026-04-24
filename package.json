@@ -1,6 +1,6 @@
 {
   "name": "ksef-app",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "author": "Szymon",
   "description": "KSeF Manager Client",
   "main": "main.js",
@@ -8,14 +8,24 @@
     "start": "electron .",
     "rebuild": "electron-builder install-app-deps",
     "build:win": "electron-builder --win",
-    "build:mac": "electron-builder --mac"
+    "build:mac": "electron-builder --mac",
+    "publish:win": "electron-builder --win -p always",
+    "publish:mac": "electron-builder --mac -p always"
   },
   "build": {
-    "appId": "com.twojanazwa.ksefmanager",
+    "appId": "com.landergroup.ksefmanager",
     "productName": "KSeF Manager",
     "directories": {
       "output": "dist"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "szymczyk71",
+        "repo": "ksef-app",
+        "releaseType": "release"
+      }
+    ],
     "win": {
       "target": "nsis"
     },
@@ -38,12 +48,15 @@
   },
   "devDependencies": {
     "@electron/rebuild": "3.7.2",
+    "dotenv": "^17.4.2",
     "electron": "^41.0.3",
     "electron-builder": "^26.8.1"
   },
   "dependencies": {
     "axios": "^1.13.6",
     "better-sqlite3": "^12.9.0",
+    "electron-log": "^5.4.3",
+    "electron-updater": "^6.3.9",
     "iconv-lite": "^0.7.2",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",

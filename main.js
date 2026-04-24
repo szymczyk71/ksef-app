@@ -1,4 +1,7 @@
+require('dotenv').config();
 const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
+const log = require('electron-log');
 const path = require('path');
 const fs = require('fs');
 const axios = require('axios');
@@ -23,6 +26,9 @@ const INITIAL_INCREMENTAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const CACHE_RETENTION_DAYS = 180;
 const activeBackgroundSyncs = new Set();
 
+autoUpdater.logger = log;
+autoUpdater.logger.transports.file.level = 'info';
+
 let mainWindow;
 
 // --- FUNKCJA OTWIERAJĄCA OKNO ---
@@ -39,6 +45,20 @@ function createWindow() {
     });
 
     mainWindow.loadFile('index.html');
+
+    // --- MECHANIZM AUTO-AKTUALIZACJI ---
+    mainWindow.once('ready-to-show', () => {
+        // Uruchamiamy automatyczne sprawdzanie tylko na systemie Windows
+        if (process.platform === 'win32') {
+            try {
+                const { autoUpdater } = require('electron-updater');
+                console.log("[AutoUpdater] Sprawdzanie dostępności nowych aktualizacji...");
+                autoUpdater.checkForUpdatesAndNotify();
+            } catch (error) {
+                console.error("[AutoUpdater] Błąd podczas sprawdzania aktualizacji:", error);
+            }
+        }
+    });
 }
 
 // --- POMOCNICZE ---
@@ -920,4 +940,23 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+});
+
+autoUpdater.on('update-available', () => {
+    console.log('[AutoUpdater] Znalazłem nową wersję! Rozpoczynam pobieranie w tle...');
+});
+
+autoUpdater.on('update-not-available', () => {
+    console.log('[AutoUpdater] Masz najnowszą wersję programu. Brak aktualizacji.');
+});
+
+autoUpdater.on('update-downloaded', () => {
+    console.log('[AutoUpdater] Aktualizacja została pobrana!');
+    console.log('[AutoUpdater] Zostanie zainstalowana automatycznie po zamknięciu programu.');
+    // Jeśli chciałbyś wymusić instalację i restart od razu, możesz odkomentować poniższą linię:
+    // autoUpdater.quitAndInstall();
+});
+
+autoUpdater.on('error', (err) => {
+    console.error('[AutoUpdater] Wystąpił błąd:', err.message);
 });
