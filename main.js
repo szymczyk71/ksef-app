@@ -1,6 +1,5 @@
 const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
-require('dotenv').config();
 const log = require('electron-log');
 const path = require('path');
 const fs = require('fs');
