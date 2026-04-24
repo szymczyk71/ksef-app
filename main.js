@@ -1,6 +1,6 @@
-require('dotenv').config();
 const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
+require('dotenv').config();
 const log = require('electron-log');
 const path = require('path');
 const fs = require('fs');
@@ -26,8 +26,8 @@ const INITIAL_INCREMENTAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const CACHE_RETENTION_DAYS = 180;
 const activeBackgroundSyncs = new Set();
 
-autoUpdater.logger = log;
-autoUpdater.logger.transports.file.level = 'info';
+// autoUpdater.logger = log;
+// autoUpdater.logger.transports.file.level = 'info';
 
 let mainWindow;
 

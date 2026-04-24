@@ -1,6 +1,6 @@
 {
   "name": "ksef-app",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "author": "Szymon",
   "description": "KSeF Manager Client",
   "main": "main.js",
@@ -9,8 +9,8 @@
     "rebuild": "electron-builder install-app-deps",
     "build:win": "electron-builder --win",
     "build:mac": "electron-builder --mac",
-    "publish:win": "electron-builder --win -p always",
-    "publish:mac": "electron-builder --mac -p always"
+    "publish:win": "dotenv -- electron-builder --win -p always",
+    "publish:mac": "dotenv -- electron-builder --mac -p always"
   },
   "build": {
     "appId": "com.landergroup.ksefmanager",
@@ -49,6 +49,7 @@
   "devDependencies": {
     "@electron/rebuild": "3.7.2",
     "dotenv": "^17.4.2",
+    "dotenv-cli": "^11.0.0",
     "electron": "^41.0.3",
     "electron-builder": "^26.8.1"
   },

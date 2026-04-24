@@ -642,9 +642,28 @@
 // --- 5. Nasłuchiwanie na eventy z tła (Streaming) ---
         if (window.api) {
             // Kiedy przychodzi nowa paczka faktur z KSeF
+// Kiedy przychodzi nowa paczka faktur z KSeF
             window.api.onBackgroundChunk((data) => {
                 const newInvoices = data.newInvoices || [];
-                currentInvoices = [...currentInvoices, ...newInvoices];
+
+                // --- NAPRAWA DUPLIKATÓW ---
+                // Tworzymy mapę (słownik), żeby nadpisywać duplikaty po unikalnym numerze KSeF
+                const invoiceMap = new Map();
+
+                // 1. Najpierw wrzucamy to, co już mamy w tabeli
+                currentInvoices.forEach(inv => {
+                    invoiceMap.set(inv.ksefReferenceNumber, inv);
+                });
+
+                // 2. Potem wrzucamy nowe z tła. Jeśli nowa faktura ma taki sam numer KSeF,
+                // to Mapa automatycznie ją złączy/zignoruje duplikat!
+                newInvoices.forEach(inv => {
+                    invoiceMap.set(inv.ksefReferenceNumber, inv);
+                });
+
+                // 3. Zamieniamy Mapę z powrotem na zwykłą tablicę
+                currentInvoices = Array.from(invoiceMap.values());
+                // --------------------------
 
                 // Płynne doładowanie tabeli
                 if (typeof window.renderInvoices === 'function') {

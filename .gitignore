@@ -1,4 +1,5 @@
 node_modules/
 dist/
 publicKey.pem
-.env
+
+.env*

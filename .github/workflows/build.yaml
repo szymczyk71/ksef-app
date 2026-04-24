@@ -3,13 +3,13 @@ name: Build KSeF Mac Installer
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch: # Pozwala odpalić build ręcznie przyciskiem
+  workflow_dispatch:
 
 jobs:
   build-mac:
     runs-on: macos-latest
 
-    permissions: # WAŻNE: Daje uprawnienia do tworzenia wydań
+    permissions:
       contents: write
 
     steps:
@@ -28,20 +28,11 @@ jobs:
       - name: Rebuild natywnych modułów Electron
         run: npm run rebuild
 
-      - name: Budowanie (.dmg)
+      - name: Budowanie i Publikacja (.dmg)
+        # Używamy Twojego skryptu publish:mac, który ma flagę "-p always"
+        run: npm run publish:mac
         env:
+          # Wyłączamy wykrywanie certyfikatów (bo budujemy bez nich)
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          # Ten token jest wbudowany w GitHub Actions, nie musisz go dodawać do Secrets
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run build:mac
-
-      - name: Tworzenie Wydania (GitHub Release)
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.dmg
-          # Tworzy tag na podstawie numeru builda, np. v12
-          tag_name: v${{ github.run_number }}
-          name: Wydanie v${{ github.run_number }}
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
