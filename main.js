@@ -20,7 +20,6 @@ const invoiceCache = new InvoiceCache(invoiceCachePath);
 const PAGE_SIZE = 250;
 const CACHE_SYNC_TTL_MS = 15 * 60 * 1000;
 const INITIAL_INCREMENTAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
-const MAX_INTERACTIVE_PAGES = 5;
 const CACHE_RETENTION_DAYS = 180;
 const activeBackgroundSyncs = new Set();
 
@@ -85,7 +84,6 @@ async function getValidAccessToken() {
         activeKsefSession.nip === NIP &&
         activeKsefSession.expiresAt > NOW + (5 * 60 * 1000) // Bufor 5 minut przed wygaśnięciem
     ) {
-        console.log("Używam aktywnego Access Tokenu z pamięci.");
         return activeKsefSession.accessToken;
     }
 
@@ -100,8 +98,6 @@ async function getValidAccessToken() {
     } catch (err) {
         throw new Error("Błąd deszyfrowania tokenu. Prawdopodobnie klucz został zapisany przez innego użytkownika lub na innym komputerze.");
     }
-
-    console.log(`Rozpoczynam logowanie do KSeF dla NIP: ${NIP}...`);
 
     // 5. KSeF Handshake: Krok 1 - Challenge
     const chalRes = await axios.post(`${BASE_URL}/auth/challenge`, {
@@ -162,7 +158,6 @@ async function getValidAccessToken() {
     activeKsefSession.expiresAt = NOW + (100 * 60 * 1000); // Sesje MF trwają zazwyczaj ok. 2h
     activeKsefSession.nip = NIP;
 
-    console.log("Pomyślnie uzyskano nowy Access Token.");
     return newAccessToken;
 }
 
@@ -181,6 +176,107 @@ function encryptToken(token, timestamp) {
         mgf1: { md: forge.md.sha256.create() }
     });
     return forge.util.encode64(encrypted);
+}
+
+async function fetchAndCacheInBackground(event, params) {
+    const { accessToken, accountNip, subjectType, filters, fromIso, toIso, syncKey } = params;
+
+    const requestData = buildMetadataRequest(filters, subjectType, fromIso, toIso);
+    const fetchFull = shouldFetchFullRange(filters);
+
+    let pageOffset = 0;
+    let pagesFetched = 0;
+    let complete = false;
+    let anyTruncated = false;
+
+    try {
+        while (true) {
+            // 1. Pobieranie strony z KSeF
+            const data = await fetchInvoiceMetadataPage({
+                accessToken,
+                requestData,
+                pageOffset,
+                pageSize: 250,
+                sortOrder: 'Desc'
+            });
+
+            const invoices = data.invoices || [];
+
+            // 2. Zapis do bazy lokalnej (teraz baza sama radzi sobie z surowymi danymi)
+            if (invoices.length > 0) {
+                invoiceCache.upsertInvoices(accountNip, subjectType, invoices);
+
+                // --- IDEALNY TŁUMACZ DLA FRONTENDU ---
+                // Tworzymy obiekty identyczne z tymi, które zwraca invoiceCache.searchInvoices()
+                const isSales = subjectType === 'Sales';
+
+                const mappedInvoices = invoices.map(inv => {
+                    const contractorName = isSales
+                        ? (inv.subjectTo?.issuedToName || inv.seller?.name)
+                        : (inv.subjectBy?.issuedByName || inv.seller?.name);
+
+                    const contractorNip = isSales
+                        ? (inv.subjectTo?.issuedToTaxNumber || inv.seller?.nip)
+                        : (inv.subjectBy?.issuedByTaxNumber || inv.seller?.nip);
+
+                    const net = inv.net || inv.netAmount || 0;
+                    const gross = inv.gross || inv.grossAmount || (net + (inv.vat || 0)) || 0;
+
+                    return {
+                        // Te klucze odpowiadają dokładnie temu, co wypluwa baza SQLite
+                        ksefReferenceNumber: inv.ksefReferenceNumber || inv.ksefNumber || '-',
+                        issueDate: inv.issueDate || '-',
+                        invoicingDate: inv.invoicingDate || '-',
+                        net: Number(net),
+                        gross: Number(gross),
+                        sellerName: contractorName || 'Nieznany',
+                        sellerNip: contractorNip || '---',
+                        invoiceNumber: inv.invoiceReferenceNumber || inv.invoiceNumber || '-',
+                        type: inv.invoiceType || 'VAT',
+                        hasThirdParty: Array.isArray(inv.thirdSubjects) && inv.thirdSubjects.length > 0
+                    };
+                });
+
+                // 3. WYSYŁKA UJEDNOLICONEJ PACZKI DO FRONTENDU
+                event.sender.send('invoices-background-chunk', { newInvoices: mappedInvoices });
+            }
+
+            pagesFetched += 1;
+            anyTruncated = anyTruncated || !!data.isTruncated;
+
+            if (!data.hasMore && !data.isTruncated) {
+                complete = true;
+                break;
+            }
+
+            if (!fetchFull) break;
+            if (pagesFetched >= 100) break;
+            if (data.isTruncated) break;
+
+            pageOffset += 1;
+            await sleep(250);
+        }
+
+        // 4. Oznaczenie zakresu w bazie
+        if (complete) {
+            invoiceCache.markRangeCovered(accountNip, subjectType, 'Invoicing', fromIso, toIso);
+        }
+
+        // 5. Powiadomienie frontendu o zakończeniu
+        event.sender.send('invoices-background-complete', {
+            isTruncated: anyTruncated,
+            message: complete ? null : (anyTruncated ? 'Wynik ucięty przez KSeF.' : 'Pobrano tylko część wyników.')
+        });
+
+    } catch (error) {
+        console.error("[TŁO BŁĄD]:", error);
+        if (error.response && error.response.status === 429) {
+            event.sender.send('invoices-background-warning', { message: 'Limit KSeF (429). Zwalniam...' });
+        }
+        event.sender.send('invoices-background-error', { error: error.message });
+    } finally {
+        activeBackgroundSyncs.delete(syncKey);
+    }
 }
 
 function clearKsefSession() {
@@ -252,7 +348,6 @@ ipcMain.on('print-to-pdf', async (event, data) => {
 
         if (filePath) {
             fs.writeFileSync(filePath, pdfBuffer);
-            console.log('Faktura zapisana pomyślnie!');
             shell.openPath(filePath).catch(err => {
                 console.error("Nie udało się otworzyć pliku:", err);
             });
@@ -557,77 +652,6 @@ async function ensureIncrementalSync({ accessToken, accountNip, subjectType }) {
     return { success: true, skipped: false, saved: totalSaved };
 }
 
-async function fetchAndCacheRequestedRange({
-                                               accessToken,
-                                               accountNip,
-                                               subjectType,
-                                               filters,
-                                               fromIso,
-                                               toIso
-                                           }) {
-    const requestData = buildMetadataRequest(filters, subjectType, fromIso, toIso);
-    const fetchFull = shouldFetchFullRange(filters);
-
-    let pageOffset = 0;
-    let pagesFetched = 0;
-    let complete = false;
-    let anyHasMore = false;
-    let anyTruncated = false;
-
-    while (true) {
-        const data = await fetchInvoiceMetadataPage({
-            accessToken,
-            requestData,
-            pageOffset,
-            pageSize: PAGE_SIZE,
-            sortOrder: 'Desc'
-        });
-
-        invoiceCache.upsertInvoices(accountNip, subjectType, data.invoices || []);
-
-        pagesFetched += 1;
-        anyHasMore = anyHasMore || !!data.hasMore;
-        anyTruncated = anyTruncated || !!data.isTruncated;
-
-        if (!data.hasMore && !data.isTruncated) {
-            complete = true;
-            break;
-        }
-
-        if (!fetchFull) {
-            break;
-        }
-
-        if (pagesFetched >= MAX_INTERACTIVE_PAGES) {
-            break;
-        }
-
-        if (data.isTruncated) {
-            break;
-        }
-
-        pageOffset += 1;
-        await sleep(250);
-    }
-
-    if (complete) {
-        invoiceCache.markRangeCovered(accountNip, subjectType, 'Invoicing', fromIso, toIso);
-    }
-
-    return {
-        complete,
-        partial: !complete,
-        pagesFetched,
-        warning: complete
-            ? null
-            : (
-                anyTruncated
-                    ? 'Wynik został ucięty po stronie KSeF. Zawęź zakres dat.'
-                    : 'Zakres nie został pobrany w całości. Zawęź zakres dat albo wyszukaj dokładniej.'
-            )
-    };
-}
-
 ipcMain.handle('clear-invoice-cache', async () => {
     try {
         const result = invoiceCache.clearAll();
@@ -766,7 +790,6 @@ ipcMain.handle('download-invoice', async (event, { ksefNumber, type }) => {
     }
 });
 
-// main.js - gdzieś koło innych ipcMain.handle
 
 // 1. Otwiera okienko wyboru folderu i zwraca ścieżkę
 ipcMain.handle('select-folder', async () => {

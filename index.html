@@ -571,7 +571,6 @@
         // Zmienna trzymająca obecne wyniki wyszukiwania
         let currentInvoices = [];
 
-// --- 4. Pełne Wyszukiwanie ---
         if (searchBtn) {
             searchBtn.onclick = async () => {
                 let dateFrom = document.getElementById('date-from').value;
@@ -603,12 +602,11 @@
                 // Czyścimy poprzednie wyniki przed nowym wyszukiwaniem
                 currentInvoices = [];
 
-                console.log("Rozpoczęto wyszukiwanie. Sprawdzanie lokalnej bazy...");
                 searchBtn.disabled = true; // Zabezpieczenie przed wielokrotnym kliknięciem
 
                 try {
-                    // Natychmiastowy zwrot tego, co jest na dysku
-                    const res = await api.queryInvoices(filters);
+                    // 1. Wysyłamy filtry do main.js i czekamy na odpowiedź z lokalnej bazy
+                    const res = await window.api.queryInvoices(filters);
 
                     if (!res.success) {
                         console.error("Błąd wyszukiwania API: ", res.error);
@@ -616,25 +614,28 @@
                         return;
                     }
 
-                    // Renderujemy to, co przyszło z dysku
+                    // 2. Wyświetlamy faktury, które już mamy na dysku
                     currentInvoices = res.invoiceList || [];
                     if (typeof window.renderInvoices === 'function') {
                         await window.renderInvoices(currentInvoices);
-                    } else {
-                        console.error("Funkcja renderowania (renderInvoices) nie załadowała się.");
                     }
 
+                    // 3. Sprawdzamy, co robi backend
                     if (!res.isComplete) {
-                        console.log("Zwrócono częściowe dane lokalne. Uruchomiono pobieranie brakujących stron z KSeF w tle...");
+                        // Jeśli isComplete jest false, to wiemy, że main.js WŁAŚNIE odpalił
+                        // pobieranie w tle. My nic nie robimy, tylko czekamy na eventy.
+                        console.log("Brakuje części faktur. Oczekuję na dane z pobierania w tle...");
                     } else {
-                        console.log("Wszystkie dane pochodzą z lokalnej bazy (zakres kompletny).");
+                        // Jeśli baza miała wszystko, odblokowujemy przycisk
+                        console.log("Wszystkie dane pochodzą z lokalnej bazy.");
                         searchBtn.disabled = false;
                     }
 
                 } catch (err) {
-                    console.error("Wystąpił krytyczny błąd komunikacji: ", err.message);
+                    console.error("Wystąpił błąd komunikacji z procesem głównym: ", err.message);
                     searchBtn.disabled = false;
                 }
+
             };
         }
 
@@ -645,8 +646,6 @@
                 const newInvoices = data.newInvoices || [];
                 currentInvoices = [...currentInvoices, ...newInvoices];
 
-                console.log(`[TŁO] Pobrana paczka: ${newInvoices.length} szt. Łącznie w tabeli: ${currentInvoices.length} szt.`);
-
                 // Płynne doładowanie tabeli
                 if (typeof window.renderInvoices === 'function') {
                     window.renderInvoices(currentInvoices);
@@ -655,19 +654,18 @@
 
             // Kiedy MF rzuca statusem 429 i każe czekać
             window.api.onBackgroundWarning((data) => {
-                console.warn("[TŁO OSTRZEŻENIE]:", data.message);
+                console.warn("[OSTRZEŻENIE]:", data.message);
             });
 
             // Kiedy pobieranie dobiegnie końca
             window.api.onBackgroundComplete((data) => {
-                console.log("[TŁO SUKCES] Pobieranie w tle zakończone.");
                 if (searchBtn) {
                     searchBtn.disabled = false; // Odblokowujemy przycisk na sam koniec
                 }
 
                 // Cichy log o ucięciu przez KSeF
                 if (data.isTruncated) {
-                    console.warn("[TŁO OSTRZEŻENIE] KSeF zgłosił isTruncated: true. Zakres dat mógł być zbyt duży dla API Ministerstwa.");
+                    console.warn("[OSTRZEŻENIE] KSeF zgłosił isTruncated: true. Zakres dat mógł być zbyt duży dla API Ministerstwa.");
                 }
             });
 
