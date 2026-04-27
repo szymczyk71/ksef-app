@@ -1,11 +1,12 @@
 {
   "name": "ksef-app",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "author": "Szymon",
   "description": "KSeF Manager Client",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "build:css": "npx tailwindcss -i ./src/input.css -o ./style.css --minify",
     "rebuild": "electron-builder install-app-deps",
     "build:win": "electron-builder --win",
     "build:mac": "electron-builder --mac",
@@ -47,11 +48,12 @@
     }
   },
   "devDependencies": {
-    "@electron/rebuild": "3.7.2",
+    "@electron/rebuild": "^3.7.2",
     "dotenv": "^17.4.2",
     "dotenv-cli": "^11.0.0",
     "electron": "^41.0.3",
-    "electron-builder": "^26.8.1"
+    "electron-builder": "^26.8.1",
+    "tailwindcss": "^4.2.4"
   },
   "dependencies": {
     "axios": "^1.13.6",
