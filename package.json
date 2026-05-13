@@ -1,6 +1,6 @@
 {
   "name": "ksef-app",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "author": "Szymon",
   "description": "KSeF Manager Client",
   "main": "main.js",
