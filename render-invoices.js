@@ -1,5 +1,51 @@
 // render-invoices.js
 
+function escapePliText(value = "") {
+    return String(value)
+        .replace(/\r?\n/g, " ")
+        .replace(/\|/g, " ")
+        .replace(/"/g, '""')
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function splitIntoLines(text, maxLen = 35, maxLines = 4) {
+    const clean = escapePliText(text);
+    if (!clean) return Array(maxLines).fill("");
+
+    const words = clean.split(" ");
+    const lines = [];
+    let current = "";
+
+    for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+
+        if (candidate.length <= maxLen) {
+            current = candidate;
+        } else {
+            if (current) {
+                lines.push(current);
+                current = word;
+            } else {
+                lines.push(word.slice(0, maxLen));
+                current = word.slice(maxLen);
+            }
+        }
+
+        if (lines.length >= maxLines) break;
+    }
+
+    if (lines.length < maxLines && current) {
+        lines.push(current);
+    }
+
+    while (lines.length < maxLines) {
+        lines.push("");
+    }
+
+    return lines.slice(0, maxLines);
+}
+
 window.renderInvoices = async (invoices) => {
     const container = document.getElementById('results-container');
 
@@ -25,13 +71,13 @@ window.renderInvoices = async (invoices) => {
             </div>
             
             <div id="bulk-actions" class="hidden flex gap-2">
-                <button onclick="downloadSelectedXml()" id="bulk-xml-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
+                <button id="bulk-xml-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
                     Pobierz XML
                 </button>
-                <button onclick="downloadSelectedPdf()" id="bulk-pdf-btn" class="bg-red-600 hover:bg-red-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
+                <button id="bulk-pdf-btn" class="bg-red-600 hover:bg-red-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
                     Pobierz PDF
                 </button>
-                <button onclick="downloadSelectedPli()" id="bulk-pli-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
+                <button id="bulk-pli-btn" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded font-bold text-[11px] uppercase shadow-sm">
                     Paczka PLI
                 </button>
             </div>
@@ -99,23 +145,23 @@ window.renderInvoices = async (invoices) => {
 
             <td class="p-4 text-center align-top">
                 <div class="flex justify-center items-center gap-2">
-                    <button
-                        onclick="previewInvoice('${inv.ksefReferenceNumber}')"
-                        title="Podgląd"
-                        class="w-9 h-9 inline-flex items-center justify-center border border-blue-200 text-blue-600 hover:bg-blue-50 rounded font-bold transition-all shadow-sm shrink-0"
-                    >
+                <button
+                    data-action="preview-invoice"
+                    data-ksef="${inv.ksefReferenceNumber}"
+                    title="Podgląd"
+                    class="w-9 h-9 inline-flex items-center justify-center border border-blue-200 text-blue-600 hover:bg-blue-50 rounded font-bold transition-all shadow-sm shrink-0"
+                >
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
                         </svg>
                     </button>
 
-                    <button
-                        onclick="downloadFile('${inv.ksefReferenceNumber}', 'pdf')"
-                        class="w-9 h-9 inline-flex items-center justify-center border border-red-200 text-red-500 hover:bg-red-50 rounded font-bold text-[10px] uppercase transition-all shadow-sm shrink-0"
-                    >
-                        PDF
-                    </button>
+                <button
+                    data-action="download-pdf"
+                    data-ksef="${inv.ksefReferenceNumber}"
+                    class="w-9 h-9 inline-flex items-center justify-center border border-red-200 text-red-500 hover:bg-red-50 rounded font-bold text-[10px] uppercase transition-all shadow-sm shrink-0"
+                >PDF</button>
                 </div>
             </td>
         </tr>`;
@@ -123,6 +169,28 @@ window.renderInvoices = async (invoices) => {
 
     html += `</tbody></table></div>`;
     container.innerHTML = html;
+
+    const bulkXmlBtn = document.getElementById('bulk-xml-btn');
+    const bulkPdfBtn = document.getElementById('bulk-pdf-btn');
+    const bulkPliBtn = document.getElementById('bulk-pli-btn');
+
+    bulkXmlBtn?.addEventListener('click', window.downloadSelectedXml);
+    bulkPdfBtn?.addEventListener('click', window.downloadSelectedPdf);
+    bulkPliBtn?.addEventListener('click', window.downloadSelectedPli);
+
+    container.querySelectorAll('[data-action="preview-invoice"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const ksef = btn.dataset.ksef || '';
+            window.previewInvoice(ksef);
+        });
+    });
+
+    container.querySelectorAll('[data-action="download-pdf"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const ksef = btn.dataset.ksef || '';
+            window.downloadFile(ksef, 'pdf');
+        });
+    });
 
     // --- LOGIKA ZAZNACZANIA CHECKBOXÓW ---
     const selectAllCb = document.getElementById('select-all-cb');
@@ -187,13 +255,20 @@ window.downloadSelectedXml = async () => {
 
 window.previewInvoice = async (ksefNumber) => {
     try {
+
         const res = await window.api.getInvoiceXml(ksefNumber);
+
         if (!res.success) {
             alert(res.error || 'Nie udało się pobrać XML faktury.');
             return;
         }
-        await window.previewKsefHtml(res.xmlString);
+
+        await window.previewKsefHtml(
+            res.xmlString,
+            ksefNumber
+        );
     } catch (error) {
+        console.error('Błąd podglądu faktury:', error);
         alert("Nie udało się otworzyć podglądu faktury.");
     }
 };
@@ -208,79 +283,75 @@ window.downloadSelectedPdf = async () => {
     }
 
     const folderResponse = await window.api.selectFolder();
-    const targetFolder = typeof folderResponse === 'object' ? folderResponse.folderPath : folderResponse;
+    const targetFolder = typeof folderResponse === 'object'
+        ? folderResponse.folderPath
+        : folderResponse;
 
     if (!targetFolder) return;
 
     const btn = document.getElementById('bulk-pdf-btn');
-    const originalText = btn.innerText;
-    btn.innerText = "GENEROWANIE...";
-    btn.disabled = true;
+    const originalText = btn ? btn.innerText : '';
 
-    let successCount = 0;
-    let xsltDoc;
-
-    try {
-        const parser = new DOMParser();
-        const xsltResponse = await fetch('./styl.xsl');
-        if (!xsltResponse.ok) throw new Error("Nie znaleziono pliku styl.xsl");
-        const xsltText = await xsltResponse.text();
-        xsltDoc = parser.parseFromString(xsltText, "text/xml");
-    } catch (e) {
-        alert("Błąd ładowania arkusza stylów XSLT: " + e.message);
-        btn.innerText = originalText;
-        btn.disabled = false;
-        return;
+    if (btn) {
+        btn.innerText = "GENEROWANIE...";
+        btn.disabled = true;
     }
 
-    const xsltProcessor = new XSLTProcessor();
-    xsltProcessor.importStylesheet(xsltDoc);
-    const parser = new DOMParser();
+    let successCount = 0;
+    let errorCount = 0;
 
-    for (const ksef of selectedKsefNumbers) {
+    for (const ksefNumber of selectedKsefNumbers) {
         try {
-            const res = await window.api.getInvoiceXml(ksef);
-            if (res.success) {
-                const xmlDoc = parser.parseFromString(res.xmlString, "text/xml");
-                const resultDocument = xsltProcessor.transformToDocument(xmlDoc);
+            console.log('Generowanie PDF — numer KSeF:', ksefNumber);
 
-                if (!resultDocument) continue;
+            const res = await window.api.getInvoiceXml(ksefNumber);
 
-                const styleElement = resultDocument.createElement('style');
-                styleElement.textContent = `
-                    body { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important; font-size: 11px !important; color: #333 !important; }
-                    h1, h2, h3 { color: #2c3e50 !important; }
-                    table { border-collapse: collapse !important; width: 100% !important; margin-bottom: 15px !important; }
-                    th { background-color: #f8f9fa !important; color: #495057 !important; font-weight: 600 !important; border: 1px solid #dee2e6 !important; padding: 8px !important; text-align: left !important; }
-                    td { border: 1px solid #dee2e6 !important; padding: 6px !important; }
-                    .naglowek { background-color: #e9ecef !important; border: none !important; }
-                `;
-                resultDocument.head.appendChild(styleElement);
+            if (!res.success) {
+                console.warn('Nie udało się pobrać XML dla:', ksefNumber, res.error);
+                errorCount++;
+                continue;
+            }
 
-                const htmlString = new XMLSerializer().serializeToString(resultDocument);
+            const htmlString = await window.generateKsefHtml(
+                res.xmlString,
+                ksefNumber
+            );
 
-                const saveRes = await window.api.savePdfSilently({
-                    html: htmlString,
-                    ksefNumber: ksef,
-                    folderPath: targetFolder
-                });
+            const saveRes = await window.api.savePdfSilently({
+                html: htmlString,
+                ksefNumber: ksefNumber,
+                folderPath: targetFolder
+            });
 
-                if (saveRes && saveRes.success) {
-                    successCount++;
-                }
+            if (saveRes && saveRes.success) {
+                successCount++;
+            } else {
+                console.warn('Nie udało się zapisać PDF dla:', ksefNumber, saveRes);
+                errorCount++;
             }
         } catch (error) {
-            // Ciche pominięcie błędu pojedynczego pliku
+            console.error('Błąd generowania PDF dla:', ksefNumber, error);
+            errorCount++;
         }
     }
 
-    alert(`Zakończono! Wygenerowano i zapisano ${successCount} plików PDF w folderze:\n${targetFolder}`);
+    alert(
+        `Zakończono!\n` +
+        `Wygenerowano i zapisano ${successCount} plików PDF.\n` +
+        `Błędy: ${errorCount}\n\n` +
+        `Folder:\n${targetFolder}`
+    );
 
-    btn.innerText = originalText;
-    btn.disabled = false;
+    if (btn) {
+        btn.innerText = originalText;
+        btn.disabled = false;
+    }
+
     const selectAllCb = document.getElementById('select-all-cb');
     if (selectAllCb) selectAllCb.checked = false;
+
     document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
+
     const bulkActions = document.getElementById('bulk-actions');
     if (bulkActions) bulkActions.classList.add('hidden');
 };
@@ -412,7 +483,7 @@ window.downloadSelectedPli = async () => {
             }
             alert(msg);
 
-            const searchBtn = document.querySelector('button[onclick="performSearch()"]') || document.getElementById('search-btn');
+            const searchBtn = document.getElementById('search-btn');
             if (searchBtn) searchBtn.click();
         }
     }

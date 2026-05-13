@@ -1,579 +1,700 @@
-<?xml version="1.0" encoding="UTF-8"?><xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:tns="http://crd.gov.pl/wzor/2025/06/25/13775/" version="1.0">
-	<xsl:import href="http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/07/eD/DefinicjeSzablony/WspolneSzablonyWizualizacji_v12-0E.xsl"/>
+<?xml version='1.0' encoding='UTF-8'?>
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:tns="http://crd.gov.pl/wzor/2025/06/25/13775/" version="1.0" exclude-result-prefixes="tns">
+	<xsl:import href="WspolneSzablonyWizualizacji_v12-0E.xsl"/>
 	<xsl:output method="html" encoding="UTF-8" indent="yes" version="4.01" doctype-public="-//W3C//DTD HTML 4.01//EN" doctype-system="http://www.w3.org/TR/html4/strict.dtd"/>
-	<xsl:template name="TytulDokumentu">
+	<xsl:decimal-format name="pl" decimal-separator="," grouping-separator=" "/><xsl:template name="TytulDokumentu">
 		  e-FAKTURA KSeF
    	</xsl:template>
 	<xsl:template name="StyleDlaFormularza">
-		<style type="text/css">
-			body {
-			font-family: Arial, Helvetica, sans-serif;
-			font-size: 14px;
-			line-height: 1.45;
-			color: #1f2937;
-			margin: 28px 38px;
-			background: #ffffff;
-			}
+    <style type="text/css">
+        @page {
+            size: A4;
+            margin: 13mm 14mm;
+        }
 
-			.tlo-formularza,
-			.tlo-zalacznika {
-			background-color: #ffffff;
-			}
+        html, body {
+            background: #ffffff !important;
+        }
 
-			.deklaracja {
-			width: 100%;
-			}
+        body {
+            margin: 0 !important;
+            padding: 0 !important;
+            font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+            font-size: 12px !important;
+            line-height: 1.38 !important;
+            color: #222222 !important;
+        }
 
-			table {
-			width: 100%;
-			border-collapse: collapse;
-			}
+        .tlo-formularza,
+        .tlo-zalacznika,
+        .deklaracja {
+            background: #ffffff !important;
+        }
 
-			table.wrapping,
-			.break-word {
-			white-space: normal !important;
-			word-wrap: break-word;
-			}
+        .deklaracja.ksef-ap {
+            width: 100%;
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 44px 48px 36px 48px;
+            box-sizing: border-box;
+        }
 
-			.word-break {
-			width: 100%;
-			word-break: break-all;
-			}
+        .ksef-ap * {
+            box-sizing: border-box;
+        }
 
-			.naglowek-nowy {
-			width: 100%;
-			margin-bottom: 10px;
-			}
+        /* Ukrywa tylko nagłówek dokładany przez stary kod JS, ale zostawia nagłówek z XSL. */
+        header.ksef-modern-header,
+        body &gt; header.ksef-modern-header {
+            display: none !important;
+            height: 0 !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            overflow: hidden !important;
+        }
 
-			.naglowek-tabela td {
-			vertical-align: top;
-			}
+        .ksef-main-header {
+            display: table !important;
+            width: 100%;
+            padding-bottom: 18px;
+            margin: 0 0 20px 0;
+            border-bottom: 1px solid #b8bdc4;
+        }
 
-			.naglowek-lewy {
-			width: 45%;
-			text-align: left;
-			}
+        .ksef-brand,
+        .ksef-header-meta {
+            display: table-cell !important;
+            vertical-align: top;
+        }
 
-			.naglowek-prawy {
-			width: 55%;
-			text-align: right;
-			}
+        .ksef-brand {
+            width: 50%;
+            text-align: left;
+        }
 
-			.brand-title {
-			font-size: 28px;
-			font-weight: 500;
-			color: #111827;
-			margin-bottom: 4px;
-			}
+        .ksef-header-meta {
+            width: 50%;
+            text-align: right;
+        }
 
-			.brand-red {
-			color: #dc2626;
-			font-weight: 700;
-			}
+        .ksef-brand-text {
+            display: block !important;
+            margin-top: 9px;
+            font-size: 26px;
+            line-height: 1.15;
+            font-weight: 500;
+            letter-spacing: 0.1px;
+            color: #111111;
+            white-space: nowrap;
+        }
 
-			.etykieta-delikatna {
-			font-size: 14px;
-			color: #374151;
-			margin-bottom: 4px;
-			}
+        .ksef-brand-e {
+            color: #c00000;
+            font-weight: 700;
+        }
 
-			.nr-faktury-duzy {
-			font-size: 28px;
-			font-weight: 700;
-			color: #111827;
-			margin-bottom: 6px;
-			}
+        .ksef-label-small {
+            display: block !important;
+            font-size: 12px;
+            color: #3f4650;
+            line-height: 1.25;
+        }
 
-			.typ-faktury {
-			font-size: 16px;
-			color: #374151;
-			margin-bottom: 8px;
-			}
+        .ksef-invoice-number {
+            display: block !important;
+            margin-top: 2px;
+            font-size: 24px;
+            line-height: 1.15;
+            font-weight: 700;
+            color: #111111;
+            letter-spacing: 0.2px;
+            word-break: break-word;
+        }
 
-			.numer-ksef {
-			font-size: 14px;
-			color: #1f2937;
-			}
+        .ksef-invoice-kind {
+            display: block !important;
+            margin-top: 2px;
+            font-size: 14px;
+            color: #2d333b;
+        }
 
-			.sekcja-separator {
-			border: 0;
-			border-top: 2px solid #d1d5db;
-			margin: 22px 0 18px 0;
-			}
+        .ksef-ksef-number {
+            display: block !important;
+            margin-top: 5px;
+            font-size: 12px;
+            color: #2d333b;
+            word-break: break-word;
+        }
 
-			.lewa {
-			border: 1px solid black;
-			font-size: 1em;
-			padding: 4px 6px;
-			vertical-align: top;
-			text-align: left;
-			}
+        /* Jedna linia między dużymi sekcjami — bez podwójnych ramek i pustych kresek. */
+        .ksef-section {
+            padding-top: 14px;
+            margin-top: 18px;
+            border-top: 1px solid #b8bdc4 !important;
+        }
 
-			.srodek {
-			border: 1px solid black;
-			font-size: 1em;
-			padding: 4px 6px;
-			vertical-align: top;
-			text-align: center;
-			}
+        .ksef-main-header + .ksef-section,
+        .ksef-section.no-border {
+            border-top: 0 !important;
+            padding-top: 0 !important;
+        }
 
-			.prawa {
-			border: 1px solid black;
-			font-size: 1em;
-			padding: 4px 6px;
-			vertical-align: top;
-			text-align: right;
-			}
+        .ksef-section-title,
+        .ksef-ap h2,
+        .ksef-ap h3 {
+            margin: 0 0 12px 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            font-size: 14px !important;
+            line-height: 1.25 !important;
+            font-weight: 600 !important;
+            color: #333333 !important;
+            text-align: left !important;
+            letter-spacing: 0 !important;
+            text-transform: none !important;
+        }
 
-			.naglowek-sekcji {
-			font-size: 18px;
-			font-weight: 700;
-			color: #111827;
-			padding-bottom: 10px;
-			}
+        .ksef-two-col {
+            display: flex !important;
+            width: 100%;
+            gap: 52px;
+            align-items: flex-start;
+        }
 
-			.blok-danych {
-			padding-right: 28px;
-			}
+        .ksef-col {
+            display: block !important;
+            width: calc(50% - 26px) !important;
+            flex: 0 0 calc(50% - 26px);
+            min-width: 0;
+            padding: 0 !important;
+            vertical-align: top;
+        }
 
-			.linia {
-			margin-bottom: 6px;
-			}
+        .ksef-line {
+            margin: 0 0 5px 0;
+        }
 
-		</style>
-	</xsl:template>
-	<xsl:param name="NumerKSeF"/>
+        .ksef-block-gap {
+            margin-top: 13px;
+        }
+
+        .ksef-muted {
+            color: #4b5563;
+        }
+
+        .ksef-bold {
+            font-weight: 600;
+        }
+
+        .ksef-detail-grid {
+            display: flex !important;
+            width: 100%;
+            gap: 52px;
+            align-items: flex-start;
+        }
+
+        .ksef-detail-col {
+            display: block !important;
+            width: calc(50% - 26px) !important;
+            flex: 0 0 calc(50% - 26px);
+            min-width: 0;
+            padding: 0 !important;
+            vertical-align: top;
+        }
+
+        .ksef-currency-note {
+            margin: 3px 0 10px 0;
+            font-size: 11px;
+        }
+
+        .ksef-total-line {
+            margin: 18px 0 18px 0;
+            text-align: right;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            border-spacing: 0;
+        }
+
+        .ksef-items-table,
+        .ksef-summary-table {
+            width: 100%;
+            margin: 8px 0 0 0;
+            border: 0 !important;
+            border-collapse: collapse;
+            table-layout: auto;
+        }
+
+        .ksef-items-table th,
+        .ksef-summary-table th,
+        .ksef-items-table td,
+        .ksef-summary-table td {
+            border: 1px solid #b9bec6 !important;
+            padding: 7px 8px;
+            font-size: 11px;
+            line-height: 1.28;
+            vertical-align: top;
+            color: #222222;
+        }
+
+        .ksef-items-table th,
+        .ksef-summary-table th {
+            background: #f1f2f4;
+            font-weight: 600;
+            text-align: left;
+        }
+
+        .ksef-items-table td,
+        .ksef-summary-table td {
+            background: #ffffff;
+        }
+
+        .ksef-right {
+            text-align: right !important;
+            white-space: nowrap;
+        }
+
+        .ksef-center {
+            text-align: center !important;
+        }
+
+        .ksef-nowrap {
+            white-space: nowrap;
+        }
+
+        .ksef-name-cell {
+            min-width: 150px;
+        }
+
+        .ksef-ap b,
+        .ksef-ap strong {
+            font-weight: 600;
+        }
+
+        .ksef-ap .niewypelniane,
+        .ksef-ap .wypelniane,
+        .ksef-ap .lewa,
+        .ksef-ap .srodek,
+        .ksef-ap .prawa {
+            border: 1px solid #b9bec6 !important;
+            padding: 6px 7px !important;
+            font-size: 11px !important;
+            line-height: 1.28 !important;
+            vertical-align: top !important;
+        }
+
+        .ksef-ap .niewypelniane {
+            background: #f1f2f4 !important;
+            font-weight: 600 !important;
+        }
+
+        .ksef-ap .lewa { text-align: left !important; }
+        .ksef-ap .srodek { text-align: center !important; }
+        .ksef-ap .prawa { text-align: right !important; }
+
+        .ksef-additional {
+            margin-top: 16px;
+            padding-top: 12px;
+            border-top: 1px solid #d4d7dc;
+        }
+
+        .ksef-additional:empty {
+            display: none;
+        }
+
+        br + br {
+            display: none;
+        }
+
+        .ksef-ap input[type="checkbox"] {
+            transform: scale(0.9);
+            vertical-align: middle;
+        }
+
+
+
+        .ksef-system-info {
+            margin-top: 18px;
+            font-size: 11px;
+            color: #404852;
+        }
+
+        .ksef-system-line {
+            margin: 0 0 4px 0;
+        }
+
+        .ksef-qr-section {
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px solid #b8bdc4;
+        }
+
+        .ksef-qr-title {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333333;
+        }
+
+        .ksef-qr-wrap {
+            display: flex;
+            gap: 18px;
+            align-items: flex-start;
+        }
+
+        .ksef-qr-image-box {
+            width: 172px;
+            flex: 0 0 172px;
+            text-align: center;
+        }
+
+        .ksef-qr-image {
+            display: block;
+            width: 164px;
+            height: 164px;
+            margin: 0 auto;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        .ksef-qr-caption {
+            margin-top: 6px;
+            font-size: 11px;
+            color: #333333;
+        }
+
+        .ksef-qr-text {
+            flex: 1 1 auto;
+            min-width: 0;
+            padding-top: 4px;
+            font-size: 11px;
+            color: #333333;
+        }
+
+        .ksef-qr-link {
+            margin-top: 8px;
+            word-break: break-all;
+        }
+
+        .ksef-qr-link a {
+            color: #1a0dab;
+            text-decoration: none;
+        }
+
+        .ksef-qr-link a:hover {
+            text-decoration: underline;
+        }
+
+        @media print {
+            .deklaracja.ksef-ap {
+                max-width: none;
+                padding: 0;
+            }
+
+            .ksef-two-col,
+            .ksef-detail-grid {
+                display: flex !important;
+            }
+
+            .ksef-main-header,
+            .ksef-section,
+            .ksef-total-line {
+                page-break-inside: avoid;
+            }
+
+            .ksef-items-table tr,
+            .ksef-summary-table tr {
+                page-break-inside: avoid;
+            }
+        }
+    </style>
+</xsl:template>
+<xsl:param name="NumerKSeF"/>
+<xsl:param name="QRCodeDataUri"/>
+<xsl:param name="QRCodeLink"/>
 	<xsl:template match="tns:Faktura">
-		<div class="deklaracja">
-			<div class="naglowek">
-				<table>
-					<tr>
-						<td class="etykieta">Faktura
-								<xsl:value-of select="tns:Fa/tns:P_2"/>
-						</td>
-					</tr>
-				</table>
-			</div>
-			<hr class="section-separator"/>
-			<xsl:call-template name="NaglowekTytulowyKSeF"/>
-			<xsl:call-template name="NaglowekTytulowy">
+    <div class="deklaracja ksef-ap">
+        <xsl:call-template name="NaglowekTytulowyKSeF"/>
+        <xsl:call-template name="PrzyczynaKorekty"/>
+        <xsl:call-template name="SprzedawcaNabywca"/>
+        <xsl:call-template name="NrFaktury"/>
+        <xsl:call-template name="FakturaWiersze"/>
+        <xsl:call-template name="PodliczenieVAT"/>
+        <div class="ksef-additional">
+            <xsl:call-template name="InnyPodmiot"/>
+            <xsl:call-template name="PodmiotUpowazniony"/>
+            <xsl:call-template name="Platnosc"/>
+            <xsl:call-template name="Adnotacje"/>
+            <xsl:call-template name="ZaliczkaCzesciowa"/>
+            <xsl:call-template name="DodatkowyOpis"/>
+            <xsl:call-template name="Rozliczenie"/>
+            <xsl:call-template name="WarunkiTransakcji"/>
+            <xsl:call-template name="Zamowienie"/>
+            <xsl:call-template name="WZ"/>
+            <xsl:call-template name="Stopka"/>
+            <xsl:call-template name="NaglowekTytulowyZalacznik">
+                <xsl:with-param name="uzycie" select="'zalacznik'"/>
+                <xsl:with-param name="nazwa">
+                    <xsl:text>Załącznik do faktury VAT</xsl:text>
+                </xsl:with-param>
+            </xsl:call-template>
+            <xsl:call-template name="Zalacznik"/>
+            <xsl:call-template name="SystemTeleinfor"/>
+            <xsl:call-template name="WeryfikacjaKSeFQR"/>
+        </div>
+    </div>
+</xsl:template>
+<xsl:template name="NaglowekTytulowyKSeF">
+    <xsl:variable name="NumerKSeFWyswietlany">
+        <xsl:choose>
+            <xsl:when test="string-length(normalize-space($NumerKSeF)) &gt; 0">
+                <xsl:value-of select="$NumerKSeF"/>
+            </xsl:when>
+            <xsl:when test="tns:Naglowek/tns:NumerKSeF">
+                <xsl:value-of select="tns:Naglowek/tns:NumerKSeF"/>
+            </xsl:when>
+            <xsl:when test="tns:Fa/tns:NumerKSeF">
+                <xsl:value-of select="tns:Fa/tns:NumerKSeF"/>
+            </xsl:when>
+            <xsl:otherwise/>
+        </xsl:choose>
+    </xsl:variable>
+    <div class="ksef-main-header">
+        <div class="ksef-brand" style="display: table-cell !important; width: 50%; text-align: left; vertical-align: top;">
+            <div class="ksef-brand-text" style="display: block !important;">Krajowy System <span class="ksef-brand-e">e</span>-Faktur</div>
+        </div>
+        <div class="ksef-header-meta" style="display: table-cell !important; width: 50%; text-align: right; vertical-align: top;">
+            <div class="ksef-label-small" style="display: block !important;">Numer faktury</div>
+            <div class="ksef-invoice-number" style="display: block !important;"><xsl:value-of select="tns:Fa/tns:P_2"/></div>
+            <div class="ksef-invoice-kind" style="display: block !important;"><xsl:call-template name="FakturaTypModern"/></div>
+            <xsl:if test="string-length(normalize-space($NumerKSeFWyswietlany)) &gt; 0">
+                <div class="ksef-ksef-number" style="display: block !important;"><span class="ksef-bold">Numer KSeF: </span><xsl:value-of select="normalize-space($NumerKSeFWyswietlany)"/></div>
+            </xsl:if>
+        </div>
+    </div>
+</xsl:template>
+<xsl:template name="FakturaTypModern">
+    <xsl:choose>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'VAT'">faktura podstawowa</xsl:when>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'KOR'">faktura korygująca</xsl:when>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'ZAL'">faktura zaliczkowa</xsl:when>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'ROZ'">faktura rozliczeniowa</xsl:when>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'UPR'">faktura uproszczona</xsl:when>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'KOR_ZAL'">faktura korygująca fakturę zaliczkową</xsl:when>
+        <xsl:when test="tns:Fa/tns:RodzajFaktury = 'KOR_ROZ'">faktura korygująca fakturę rozliczeniową</xsl:when>
+        <xsl:otherwise>faktura</xsl:otherwise>
+    </xsl:choose>
+</xsl:template>
+<xsl:template name="KwotaPL">
+    <xsl:param name="wartosc"/>
+    <xsl:choose>
+        <xsl:when test="string-length(normalize-space($wartosc)) &gt; 0 and string(number($wartosc)) != 'NaN'">
+            <xsl:value-of select="format-number(number($wartosc), '0,00', 'pl')"/>
+        </xsl:when>
+        <xsl:otherwise>
+            <xsl:value-of select="$wartosc"/>
+        </xsl:otherwise>
+    </xsl:choose>
+</xsl:template>
+<xsl:template name="TakNie">
+    <xsl:param name="wartosc"/>
+    <xsl:choose>
+        <xsl:when test="$wartosc = '1'">TAK</xsl:when>
+        <xsl:when test="$wartosc = '2'">NIE</xsl:when>
+        <xsl:otherwise><xsl:value-of select="$wartosc"/></xsl:otherwise>
+    </xsl:choose>
+</xsl:template>
+<xsl:template name="StawkaVATText">
+    <xsl:param name="stawka"/>
+    <xsl:choose>
+        <xsl:when test="$stawka = '23' or $stawka = '22' or $stawka = '8' or $stawka = '7' or $stawka = '5' or $stawka = '4' or $stawka = '3'">
+            <xsl:value-of select="$stawka"/><xsl:text>%</xsl:text>
+        </xsl:when>
+        <xsl:when test="$stawka = '0 KR' or $stawka = '0 WDT' or $stawka = '0 EX'">0%</xsl:when>
+        <xsl:otherwise><xsl:value-of select="$stawka"/></xsl:otherwise>
+    </xsl:choose>
+</xsl:template>
+<xsl:template name="SystemTeleinfor">
+    <div class="ksef-system-info">
+        <xsl:if test="tns:Naglowek/tns:DataWytworzeniaFa">
+            <div class="ksef-system-line">Data i czas wytworzenia faktury: <span class="ksef-bold"><xsl:value-of select="tns:Naglowek/tns:DataWytworzeniaFa"/></span></div>
+        </xsl:if>
+        <xsl:if test="tns:Naglowek/tns:SystemInfo">
+            <div class="ksef-system-line">Nazwa systemu teleinformatycznego, z którego korzysta podatnik: <span class="ksef-bold"><xsl:value-of select="tns:Naglowek/tns:SystemInfo"/></span></div>
+        </xsl:if>
+    </div>
+</xsl:template>
 
-				<xsl:with-param name="uzycie" select="'deklaracja'"/>
-				<xsl:with-param name="nazwa">
-					<xsl:choose>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'VAT'">
-							<xsl:text>Faktura podstawowa</xsl:text>
-						</xsl:when>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'KOR'">
-							<xsl:text>Faktura korygująca</xsl:text>
-						</xsl:when>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'ZAL'">
-							<xsl:text>Faktura dokumentująca otrzymanie zapłaty lub jej części przed dokonaniem czynności oraz faktura wystawiona w związku z art. 106f ust. 4 ustawy (faktura zaliczkowa)</xsl:text>
-						</xsl:when>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'ROZ'">
-							<xsl:text>Faktura wystawiona w związku z art. 106f ust. 3 ustawy</xsl:text>
-						</xsl:when>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'UPR'">
-							<xsl:text>Faktura, o której mowa w art. 106e ust. 5 pkt 3 ustawy</xsl:text>
-						</xsl:when>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'KOR_ZAL'">
-							<xsl:text>Faktura korygująca fakturę dokumentującą otrzymanie zapłaty lub jej części przed dokonaniem czynności oraz fakturę wystawioną w związku z art. 106f ust. 4 ustawy (faktura korygująca fakturę zaliczkową)</xsl:text>
-						</xsl:when>
-						<xsl:when test="tns:Fa/tns:RodzajFaktury = 'KOR_ROZ'">
-							<xsl:text>Faktura korygująca fakturę wystawioną w związku z art. 106f ust. 3 ustawy</xsl:text>
-						</xsl:when>
-					</xsl:choose>
-				</xsl:with-param>
-			</xsl:call-template>
-			<xsl:call-template name="NrFaktury"/>
-			<xsl:call-template name="SprzedawcaNabywca"/>
-			<xsl:call-template name="InnyPodmiot"/>
-			<xsl:call-template name="PodmiotUpowazniony"/>
-			<xsl:call-template name="FakturaWiersze"/>
-			<xsl:call-template name="PodliczenieVAT"/>
-			<xsl:call-template name="Platnosc"/>
-			<xsl:call-template name="Adnotacje"/>
-			<xsl:call-template name="PrzyczynaKorekty"/>
-			<xsl:call-template name="ZaliczkaCzesciowa"/>
-			<xsl:call-template name="DodatkowyOpis"/>
-			<xsl:call-template name="Rozliczenie"/>
-			<xsl:call-template name="WarunkiTransakcji"/>
-			<xsl:call-template name="Zamowienie"/>
-			<xsl:call-template name="WZ"/>
-			<xsl:call-template name="Stopka"/>
-			<xsl:call-template name="NaglowekTytulowyZalacznik">
-				<xsl:with-param name="uzycie" select="'zalacznik'"/>
-				<xsl:with-param name="nazwa">
-					<xsl:text>Załącznik do faktury VAT</xsl:text>
-				</xsl:with-param>
-			</xsl:call-template>
-			<xsl:call-template name="Zalacznik"/>
-			<xsl:call-template name="SystemTeleinfor"/>
-		</div>
-	</xsl:template>
-	<xsl:template name="NaglowekTytulowyKSeF">
-		<div style="text-align:left">
-			<b>Krajowy System <font style="color:red">e</font>-Faktur (KS<font style="color:red">e</font>F)</b>
-		</div>
-	</xsl:template>
-	<xsl:template name="SystemTeleinfor">
-		<br/>
-		<td class="niewypelnianeopisy">Data i czas wytworzenia faktury: </td>
-		<td class="wypelniane">
-			<b>
-				<xsl:value-of select="tns:Naglowek/tns:DataWytworzeniaFa"/>
-			</b>
-		</td>
-		<br/>
-		<xsl:if test="tns:Naglowek/tns:SystemInfo">
-			<table class="break-word">
-				<tr>
-					<td>Nazwa systemu teleinformatycznego, z którego korzysta podatnik: 
-					<b>
-							<xsl:value-of select="tns:Naglowek/tns:SystemInfo"/>
-						</b>
-					</td>
-				</tr>
-			</table>
-		</xsl:if>
-	</xsl:template>
+<xsl:template name="WeryfikacjaKSeFQR">
+    <xsl:if test="string-length(normalize-space($QRCodeDataUri)) &gt; 0 or string-length(normalize-space($QRCodeLink)) &gt; 0">
+        <div class="ksef-qr-section">
+            <div class="ksef-qr-title">Sprawdź, czy Twoja faktura znajduje się w KSeF!</div>
+            <div class="ksef-qr-wrap">
+                <xsl:if test="string-length(normalize-space($QRCodeDataUri)) &gt; 0">
+                    <div class="ksef-qr-image-box">
+                        <img class="ksef-qr-image">
+                            <xsl:attribute name="src"><xsl:value-of select="$QRCodeDataUri"/></xsl:attribute>
+                            <xsl:attribute name="alt">Kod QR weryfikacji KSeF</xsl:attribute>
+                        </img>
+                        <div class="ksef-qr-caption">
+                            <xsl:choose>
+                                <xsl:when test="string-length(normalize-space($NumerKSeF)) &gt; 0">
+                                    <xsl:value-of select="normalize-space($NumerKSeF)"/>
+                                </xsl:when>
+                                <xsl:otherwise>OFFLINE</xsl:otherwise>
+                            </xsl:choose>
+                        </div>
+                    </div>
+                </xsl:if>
+                <div class="ksef-qr-text">
+                    <div>Nie możesz zeskanować kodu z obrazka? Kliknij w link weryfikacyjny i przejdź do weryfikacji faktury!</div>
+                    <xsl:if test="string-length(normalize-space($QRCodeLink)) &gt; 0">
+                        <div class="ksef-qr-link">
+                            <a target="_blank">
+                                <xsl:attribute name="href"><xsl:value-of select="$QRCodeLink"/></xsl:attribute>
+                                <xsl:value-of select="$QRCodeLink"/>
+                            </a>
+                        </div>
+                    </xsl:if>
+                </div>
+            </div>
+        </div>
+    </xsl:if>
+</xsl:template>
 	<xsl:template name="NrFaktury">
-		<table class="break-word" width="100%">
-			<tr>
-				<td>
-					Kod waluty:
-					<b>
-						<xsl:value-of select="tns:Fa/tns:KodWaluty"/>
-					</b>
-				</td>
-			</tr>
-			<tr>
-				<td>
-					Numer faktury:
-					<b>
-						<xsl:value-of select="tns:Fa/tns:P_2"/>
-					</b>
-				</td>
-			</tr>
-			<tr>
-				<td>
-				Data wystawienia, z zastrzeżeniem art. 106na ust. 1 ustawy: 
-				<b>
-						<xsl:value-of select="tns:Fa/tns:P_1"/>
-					</b>
-				</td>
-			</tr>
-			<xsl:if test="tns:Fa/tns:P_1M">
-				<tr>
-					<td>Miejsce wystawienia faktury: 
-						<b>
-							<xsl:value-of select="tns:Fa/tns:P_1M"/>
-						</b>
-					</td>
-				</tr>
-			</xsl:if>
-			<tr>
-				<td>
-					<xsl:if test="tns:Fa/tns:P_6">
-					Data dokonania lub zakończenia dostawy towarów lub wykonania usługi lub data otrzymania zapłaty, o której mowa w art. 106b ust. 1 pkt 4 ustawy, o ile taka data jest określona i różni się od daty wystawienia faktury. Pole wypełnia się w przypadku, gdy dla wszystkich pozycji faktury data jest wspólna:
-					<b>
-							<xsl:value-of select="tns:Fa/tns:P_6"/>
-						</b>
-					</xsl:if>
-					<xsl:if test="tns:Fa/tns:OkresFa">
-						<xsl:text>Data początkowa okresu, którego dotyczy faktura: </xsl:text>
-						<b>
-							<xsl:value-of select="tns:Fa/tns:OkresFa/tns:P_6_Od"/>
-						</b>
-						<br/>
-						<xsl:text> Data końcowa okresu, którego dotyczy faktura - data dokonania lub zakończenia dostawy towarów lub wykonania usługi: </xsl:text>
-						<b>
-							<xsl:value-of select="tns:Fa/tns:OkresFa/tns:P_6_Do"/>
-						</b>
-					</xsl:if>
-				</td>
-			</tr>
-			<xsl:if test="tns:Fa/tns:FP = '1'">
-				<tr>
-					<td>Faktura, o której mowa w art. 109 ust. 3d ustawy: 
-				<input type="checkbox" checked="checked" disabled="disabled"/>
-						<b>1. Tak</b>
-					</td>
-				</tr>
-			</xsl:if>
-			<xsl:if test="tns:Fa/tns:TP = '1'">
-				<tr>
-					<td>Istniejące powiązania między nabywcą a dokonującym dostawy towarów lub usługodawcą, zgodnie z § 10 ust. 4 pkt 3, z zastrzeżeniem ust. 4b rozporządzenia w sprawie szczegółowego zakresu danych zawartych w deklaracjach podatkowych i w ewidencji w zakresie podatku od towarów i usług: 
-			<input type="checkbox" checked="checked" disabled="disabled"/>
-						<b>1. Tak</b>
-					</td>
-				</tr>
-			</xsl:if>
-			<br/>
-			<br/>
-		</table>
-	</xsl:template>
-	<xsl:template name="SprzedawcaNabywca">
-		<hr class="section-separator"/>
-		<br/>
-		<table class="break-word">
-			<tr>
-				<td style="width:50%">
-					<b>SPRZEDAWCA</b>
-				</td>
-				<td style="width:50%">
-					<b>NABYWCA</b>
-					<br/>
-					<br/>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot1/tns:NrEORI">
-						<xsl:text>Numer EORI: </xsl:text>
-						<b>
-							<xsl:value-of select="tns:Podmiot1/tns:NrEORI"/>
-						</b>
-					</xsl:if>
-				</td>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot2/tns:NrEORI">
-						<xsl:text>Numer EORI: </xsl:text>
-						<b>
-							<xsl:value-of select="tns:Podmiot2/tns:NrEORI"/>
-						</b>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:text>NIP: </xsl:text>
-					<xsl:value-of select="tns:Podmiot1/tns:PrefiksPodatnika"/>
-					<xsl:text> </xsl:text>
-					<b>
-						<xsl:value-of select="tns:Podmiot1/tns:DaneIdentyfikacyjne/tns:NIP"/>
-					</b>
-				</td>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NIP">
-						<xsl:text>NIP: </xsl:text>
-						<b>
-							<xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NIP"/>
-						</b>
-					</xsl:if>
-					<xsl:if test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:KodUE">
-						<xsl:text>Kod (prefiks) nabywcy VAT UE: </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:KodUE"/>
-						<xsl:text> </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NrVatUE"/>
-					</xsl:if>
-					<xsl:if test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NrID">
-						<xsl:text>Identyfikator podatkowy inny: </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:KodKraju"/>
-						<xsl:text> </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NrID"/>
-					</xsl:if>
-					<xsl:if test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:BrakID = '1'">
-						<xsl:text>Podmiot nie posiada identyfikatora podatkowego lub identyfikator nie występuje na fakturze </xsl:text>
-						<input type="checkbox" checked="checked" disabled="disabled"/>
-						<b>1. Tak</b>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:text>Imię i nazwisko lub nazwa: </xsl:text>
-					<xsl:value-of select="tns:Podmiot1/tns:DaneIdentyfikacyjne/tns:Nazwa"/>
-				</td>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:Nazwa">
-						<xsl:text>Imię i nazwisko lub nazwa: </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:Nazwa"/>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<b>Adres podatnika</b>
-				</td>
-				<td style="width:50%">
-					<b>Adres nabywcy</b>
-				</td>
-				<td/>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:text>Kod kraju: </xsl:text>
-					<xsl:apply-templates select="tns:Podmiot1/tns:Adres/tns:KodKraju"/>
-				</td>
-				<td style="width:50%">
-					<xsl:text>Kod kraju: </xsl:text>
-					<xsl:apply-templates select="tns:Podmiot2/tns:Adres/tns:KodKraju"/>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:text>Adres: </xsl:text>
-					<xsl:apply-templates select="tns:Podmiot1/tns:Adres/tns:AdresL1"/>
-					<xsl:if test="tns:Podmiot1/tns:Adres/tns:AdresL2">
-						<xsl:text> </xsl:text>
-						<xsl:apply-templates select="tns:Podmiot1/tns:Adres/tns:AdresL2"/>
-					</xsl:if>
-				</td>
-				<td style="width:50%">
-					<xsl:text>Adres: </xsl:text>
-					<xsl:apply-templates select="tns:Podmiot2/tns:Adres/tns:AdresL1"/>
-					<xsl:if test="tns:Podmiot2/tns:Adres/tns:AdresL2">
-						<xsl:text> </xsl:text>
-						<xsl:apply-templates select="tns:Podmiot2/tns:Adres/tns:AdresL2"/>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot1/tns:Adres/tns:GLN">
-						<xsl:text>GLN: </xsl:text>
-						<xsl:value-of select="tns:Podmiot1/tns:Adres/tns:GLN"/>
-					</xsl:if>
-				</td>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot2/tns:Adres/tns:AdresPol/tns:GLN">
-						<xsl:text>GLN: </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:Adres/tns:AdresPol/tns:GLN"/>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<xsl:if test="tns:Podmiot1/tns:DaneKontaktowe">
-					<td style="width:50%">
-						<b>Dane kontaktowe podatnika</b>
-					</td>
-				</xsl:if>
-				<xsl:if test="tns:Podmiot2/tns:DaneKontaktowe">
-					<td style="width:50%">
-						<b>Dane kontaktowe nabywcy</b>
-					</td>
-				</xsl:if>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot1/tns:DaneKontaktowe/tns:Email">
-						<xsl:text>Adres e-mail: </xsl:text>
-						<xsl:for-each select="tns:Podmiot1/tns:DaneKontaktowe/tns:Email">
-							<xsl:value-of select="."/>
-							<xsl:text>, </xsl:text>
-						</xsl:for-each>
-					</xsl:if>
-				</td>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot2/tns:DaneKontaktowe/tns:Email">
-						<xsl:text>Adres e-mail: </xsl:text>
-						<xsl:for-each select="tns:Podmiot2/tns:DaneKontaktowe/tns:Email">
-							<xsl:value-of select="."/>
-							<xsl:text>, </xsl:text>
-						</xsl:for-each>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot1/tns:DaneKontaktowe/tns:Telefon">
-						<xsl:text>Numer telefonu: </xsl:text>
-						<xsl:for-each select="tns:Podmiot1/tns:DaneKontaktowe/tns:Telefon">
-							<xsl:value-of select="."/>
-							<xsl:text>, </xsl:text>
-						</xsl:for-each>
-					</xsl:if>
-				</td>
-				<td style="width:50%">
-					<xsl:if test="tns:Podmiot2/tns:DaneKontaktowe/tns:Telefon">
-						<xsl:text>Numer telefonu: </xsl:text>
-						<xsl:for-each select="tns:Podmiot2/tns:DaneKontaktowe/tns:Telefon">
-							<xsl:value-of select="."/>
-							<xsl:text>, </xsl:text>
-						</xsl:for-each>
-					</xsl:if>
-				</td>
-			</tr>
-			<tr>
-				<xsl:if test="tns:Podmiot1/tns:StatusInfoPodatnika">
-					<td style="width:50%">
-						<b>Status podatnika</b>
-					</td>
-				</xsl:if>
-				<xsl:if test="tns:Podmiot2/tns:NrKlienta|tns:Podmiot2/tns:IDNabywcy">
-					<td style="width:50%"/>
-				</xsl:if>
-			</tr>
-			<tr>
-				<td style="width:50%">
-					<xsl:for-each select="tns:Podmiot1">
-						<xsl:if test="tns:StatusInfoPodatnika">
-							<xsl:choose>
-								<xsl:when test="tns:StatusInfoPodatnika = 1">
-									<xsl:text>Podatnik znajdujący się w stanie likwidacji</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:StatusInfoPodatnika = 2">
-									<xsl:text>Podatnik, który jest w trakcie postępowania restrukturyzacyjnego</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:StatusInfoPodatnika = 3">
-									<xsl:text>Podatnik znajdujący się w stanie upadłości</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:StatusInfoPodatnika = 4">
-									<xsl:text>Przedsiębiorstwo w spadku</xsl:text>
-								</xsl:when>
-							</xsl:choose>
-						</xsl:if>
-					</xsl:for-each>
-				</td>
-				<xsl:if test="tns:Podmiot2/tns:NrKlienta">
-					<td style="width:50%">
-						<xsl:text>Numer klienta: </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:NrKlienta"/>
-					</td>
-				</xsl:if>
-			</tr>
-			<xsl:if test="tns:Podmiot2/tns:IDNabywcy">
-				<tr>
-					<td style="width:50%"/>
-					<td style="width:50%">
-						<xsl:text>ID nabywcy: </xsl:text>
-						<xsl:value-of select="tns:Podmiot2/tns:IDNabywcy"/>
-					</td>
-				</tr>
-			</xsl:if>
-			<tr>
-				<td style="width:50%"/>
-				<td style="width:50%">
-					<xsl:text>Faktura dotyczy jednostki podrzędniej JST: </xsl:text>
-					<xsl:choose>
-						<xsl:when test="tns:Podmiot2/tns:JST = '1'">
-								Tak
-							</xsl:when>
-						<xsl:when test="tns:Podmiot2/tns:JST = '2'">
-								Nie
-							</xsl:when>
-					</xsl:choose>
-				</td>
-			</tr>
-			<tr>
-				<td style="width:50%"/>
-				<td style="width:50%">
-					<xsl:text>Faktura dotyczy członka GV: </xsl:text>
-					<xsl:choose>
-						<xsl:when test="tns:Podmiot2/tns:GV = '1'">
-								Tak
-							</xsl:when>
-						<xsl:when test="tns:Podmiot2/tns:GV = '2'">
-								Nie
-							</xsl:when>
-					</xsl:choose>
-				</td>
-			</tr>
-		</table>
-		<br/>
-	</xsl:template>
-	<xsl:template name="InnyPodmiot">
+    <div class="ksef-section">
+        <h2 class="ksef-section-title">Szczegóły</h2>
+        <div class="ksef-detail-grid">
+            <div class="ksef-detail-col">
+                <div class="ksef-line">Data wystawienia, z zastrzeżeniem art. 106na ust. 1 ustawy: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:P_1"/></span></div>
+                <xsl:choose>
+                    <xsl:when test="tns:Fa/tns:P_6">
+                        <div class="ksef-line">Data dokonania lub zakończenia dostawy towarów lub wykonania usługi: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:P_6"/></span></div>
+                    </xsl:when>
+                    <xsl:when test="tns:Fa/tns:OkresFa">
+                        <div class="ksef-line">Data początkowa okresu, którego dotyczy faktura: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:OkresFa/tns:P_6_Od"/></span></div>
+                        <div class="ksef-line">Data końcowa okresu, którego dotyczy faktura: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:OkresFa/tns:P_6_Do"/></span></div>
+                    </xsl:when>
+                </xsl:choose>
+                <xsl:if test="tns:Fa/tns:FP = '1'">
+                    <div class="ksef-line">Faktura, o której mowa w art. 109 ust. 3d ustawy: <span class="ksef-bold">TAK</span></div>
+                </xsl:if>
+            </div>
+            <div class="ksef-detail-col">
+                <xsl:if test="tns:Fa/tns:P_1M">
+                    <div class="ksef-line">Miejsce wystawienia: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:P_1M"/></span></div>
+                </xsl:if>
+                <div class="ksef-line">Kod waluty: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:KodWaluty"/></span></div>
+                <xsl:if test="tns:Fa/tns:TP = '1'">
+                    <div class="ksef-line">Istniejące powiązania między nabywcą a sprzedawcą: <span class="ksef-bold">TAK</span></div>
+                </xsl:if>
+            </div>
+        </div>
+    </div>
+</xsl:template>
+<xsl:template name="SprzedawcaNabywca">
+    <div class="ksef-section no-border">
+        <div class="ksef-two-col">
+            <div class="ksef-col">
+                <h2 class="ksef-section-title">Sprzedawca</h2>
+                <xsl:if test="tns:Podmiot1/tns:PrefiksPodatnika">
+                    <div class="ksef-line">Prefiks VAT: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot1/tns:PrefiksPodatnika"/></span></div>
+                </xsl:if>
+                <xsl:if test="tns:Podmiot1/tns:DaneIdentyfikacyjne/tns:NIP">
+                    <div class="ksef-line">NIP: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot1/tns:DaneIdentyfikacyjne/tns:NIP"/></span></div>
+                </xsl:if>
+                <div class="ksef-line">Nazwa: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot1/tns:DaneIdentyfikacyjne/tns:Nazwa"/></span></div>
+                <xsl:if test="tns:Podmiot1/tns:NrEORI">
+                    <div class="ksef-line">Numer EORI: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot1/tns:NrEORI"/></span></div>
+                </xsl:if>
+                <div class="ksef-block-gap">
+                    <div class="ksef-line ksef-bold">Adres</div>
+                    <xsl:if test="tns:Podmiot1/tns:Adres/tns:AdresL1 or tns:Podmiot1/tns:Adres/tns:AdresL2">
+                        <div class="ksef-line"><xsl:value-of select="tns:Podmiot1/tns:Adres/tns:AdresL1"/><xsl:if test="tns:Podmiot1/tns:Adres/tns:AdresL2"><br/><xsl:value-of select="tns:Podmiot1/tns:Adres/tns:AdresL2"/></xsl:if></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Podmiot1/tns:Adres/tns:KodKraju">
+                        <div class="ksef-line"><xsl:value-of select="tns:Podmiot1/tns:Adres/tns:KodKraju"/></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Podmiot1/tns:Adres/tns:GLN">
+                        <div class="ksef-line">GLN: <xsl:value-of select="tns:Podmiot1/tns:Adres/tns:GLN"/></div>
+                    </xsl:if>
+                </div>
+                <xsl:if test="tns:Podmiot1/tns:DaneKontaktowe">
+                    <div class="ksef-block-gap">
+                        <div class="ksef-line ksef-bold">Dane kontaktowe</div>
+                        <xsl:if test="tns:Podmiot1/tns:DaneKontaktowe/tns:Email">
+                            <div class="ksef-line">Adres e-mail: <xsl:for-each select="tns:Podmiot1/tns:DaneKontaktowe/tns:Email"><xsl:if test="position() &gt; 1">, </xsl:if><xsl:value-of select="."/></xsl:for-each></div>
+                        </xsl:if>
+                        <xsl:if test="tns:Podmiot1/tns:DaneKontaktowe/tns:Telefon">
+                            <div class="ksef-line">Numer telefonu: <xsl:for-each select="tns:Podmiot1/tns:DaneKontaktowe/tns:Telefon"><xsl:if test="position() &gt; 1">, </xsl:if><xsl:value-of select="."/></xsl:for-each></div>
+                        </xsl:if>
+                    </div>
+                </xsl:if>
+            </div>
+            <div class="ksef-col">
+                <h2 class="ksef-section-title">Nabywca</h2>
+                <xsl:choose>
+                    <xsl:when test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NIP">
+                        <div class="ksef-line">NIP: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NIP"/></span></div>
+                    </xsl:when>
+                    <xsl:when test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:KodUE">
+                        <div class="ksef-line">VAT UE: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:KodUE"/> <xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NrVatUE"/></span></div>
+                    </xsl:when>
+                    <xsl:when test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NrID">
+                        <div class="ksef-line">Identyfikator podatkowy: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:KodKraju"/> <xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:NrID"/></span></div>
+                    </xsl:when>
+                    <xsl:when test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:BrakID = '1'">
+                        <div class="ksef-line">Podmiot nie posiada identyfikatora podatkowego: <span class="ksef-bold">TAK</span></div>
+                    </xsl:when>
+                </xsl:choose>
+                <xsl:if test="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:Nazwa">
+                    <div class="ksef-line">Nazwa: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot2/tns:DaneIdentyfikacyjne/tns:Nazwa"/></span></div>
+                </xsl:if>
+                <xsl:if test="tns:Podmiot2/tns:NrEORI">
+                    <div class="ksef-line">Numer EORI: <span class="ksef-bold"><xsl:value-of select="tns:Podmiot2/tns:NrEORI"/></span></div>
+                </xsl:if>
+                <div class="ksef-block-gap">
+                    <div class="ksef-line ksef-bold">Adres</div>
+                    <xsl:if test="tns:Podmiot2/tns:Adres/tns:AdresL1 or tns:Podmiot2/tns:Adres/tns:AdresL2">
+                        <div class="ksef-line"><xsl:value-of select="tns:Podmiot2/tns:Adres/tns:AdresL1"/><xsl:if test="tns:Podmiot2/tns:Adres/tns:AdresL2"><br/><xsl:value-of select="tns:Podmiot2/tns:Adres/tns:AdresL2"/></xsl:if></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Podmiot2/tns:Adres/tns:KodKraju">
+                        <div class="ksef-line"><xsl:value-of select="tns:Podmiot2/tns:Adres/tns:KodKraju"/></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Podmiot2/tns:Adres/tns:GLN">
+                        <div class="ksef-line">GLN: <xsl:value-of select="tns:Podmiot2/tns:Adres/tns:GLN"/></div>
+                    </xsl:if>
+                </div>
+                <xsl:if test="tns:Podmiot2/tns:DaneKontaktowe">
+                    <div class="ksef-block-gap">
+                        <div class="ksef-line ksef-bold">Dane kontaktowe</div>
+                        <xsl:if test="tns:Podmiot2/tns:DaneKontaktowe/tns:Email">
+                            <div class="ksef-line">Adres e-mail: <xsl:for-each select="tns:Podmiot2/tns:DaneKontaktowe/tns:Email"><xsl:if test="position() &gt; 1">, </xsl:if><xsl:value-of select="."/></xsl:for-each></div>
+                        </xsl:if>
+                        <xsl:if test="tns:Podmiot2/tns:DaneKontaktowe/tns:Telefon">
+                            <div class="ksef-line">Numer telefonu: <xsl:for-each select="tns:Podmiot2/tns:DaneKontaktowe/tns:Telefon"><xsl:if test="position() &gt; 1">, </xsl:if><xsl:value-of select="."/></xsl:for-each></div>
+                        </xsl:if>
+                    </div>
+                </xsl:if>
+                <xsl:if test="tns:Podmiot2/tns:NrKlienta or tns:Podmiot2/tns:IDNabywcy or tns:Podmiot2/tns:JST or tns:Podmiot2/tns:GV">
+                    <div class="ksef-block-gap">
+                        <xsl:if test="tns:Podmiot2/tns:NrKlienta"><div class="ksef-line">Numer klienta: <xsl:value-of select="tns:Podmiot2/tns:NrKlienta"/></div></xsl:if>
+                        <xsl:if test="tns:Podmiot2/tns:IDNabywcy"><div class="ksef-line">ID nabywcy: <xsl:value-of select="tns:Podmiot2/tns:IDNabywcy"/></div></xsl:if>
+                        <xsl:if test="tns:Podmiot2/tns:JST"><div class="ksef-line">Faktura dotyczy jednostki podrzędnej JST: <xsl:call-template name="TakNie"><xsl:with-param name="wartosc" select="tns:Podmiot2/tns:JST"/></xsl:call-template></div></xsl:if>
+                        <xsl:if test="tns:Podmiot2/tns:GV"><div class="ksef-line">Faktura dotyczy członka GV: <xsl:call-template name="TakNie"><xsl:with-param name="wartosc" select="tns:Podmiot2/tns:GV"/></xsl:call-template></div></xsl:if>
+                    </div>
+                </xsl:if>
+            </div>
+        </div>
+    </div>
+</xsl:template>
+<xsl:template name="InnyPodmiot">
 		<xsl:for-each select="tns:Podmiot3">
 			<table class="break-word">
 				<tr>
@@ -1007,519 +1128,140 @@
 		</xsl:if>
 	</xsl:template>
 	<xsl:template name="FakturaWiersze">
-		<xsl:variable name="showIndeks" select="boolean(tns:Fa/tns:FaWiersz/tns:Indeks[normalize-space(.) != ''])"/>
-		<xsl:variable name="showOpusty" select="boolean(tns:Fa/tns:FaWiersz/tns:P_10[normalize-space(.) != '' and . != '0' and . != '0.00'])"/>
-		<xsl:variable name="showKwotaVAT" select="boolean(tns:Fa/tns:FaWiersz/tns:P_11Vat[normalize-space(.) != '' and . != '0' and . != '0.00'])"/>
-		<xsl:variable name="showStawkaVATDodana" select="boolean(tns:Fa/tns:FaWiersz/tns:P_12_XII[normalize-space(.) != '' and . != '0' and . != '0.00'])"/>
-		<xsl:variable name="showDataDostawy" select="boolean(tns:Fa/tns:FaWiersz/tns:P_6A[normalize-space(.) != ''])"/>
-		<xsl:variable name="showKlasyfikacja" select="boolean(tns:Fa/tns:FaWiersz[tns:GTIN[normalize-space(.) != ''] or tns:PKWiU[normalize-space(.) != ''] or tns:CN[normalize-space(.) != ''] or tns:PKOB[normalize-space(.) != '']])"/>
-		<xsl:variable name="showAkcyza" select="boolean(tns:Fa/tns:FaWiersz/tns:KwotaAkcyzy[normalize-space(.) != '' and . != '0' and . != '0.00'])"/>
-		<xsl:variable name="showGTUProcedura" select="boolean(tns:Fa/tns:FaWiersz[tns:GTU[normalize-space(.) != ''] or tns:Procedura[normalize-space(.) != '']])"/>
-		<xsl:variable name="showKursWaluty" select="boolean(tns:Fa/tns:FaWiersz/tns:KursWaluty[normalize-space(.) != '' and . != '0' and . != '0.00'])"/>
-		<xsl:variable name="showZal15" select="boolean(tns:Fa/tns:FaWiersz/tns:P_12_Zal_15[. = '1'])"/>
-		<xsl:variable name="showStanPrzed" select="boolean(tns:Fa/tns:FaWiersz/tns:StanPrzed[. = '1'])"/>
-		<br/>
-		<hr class="section-separator"/>
-		<b>Pozycje</b>
-		<br/>
-		<br/>
-		<xsl:if test="tns:Fa/tns:FaWiersz">
-			<table class="white-space">
-				<tr>
-					<td class="niewypelniane">Numer wiersza faktury</td>
-					<td class="niewypelniane">Uniwersalny unikalny numer wiersza faktury</td>
-					<td class="niewypelniane">Nazwa (rodzaj) towaru lub usługi</td>
-
-					<xsl:if test="$showIndeks">
-						<td class="niewypelniane">Indeks</td>
-					</xsl:if>
-
-					<td class="niewypelniane">Jednostka miary</td>
-					<td class="niewypelniane">Ilość</td>
-					<td class="niewypelniane">Cena jednostkowa</td>
-
-					<xsl:if test="$showOpusty">
-						<td class="niewypelniane">Opusty i obniżki cen</td>
-					</xsl:if>
-
-					<td class="niewypelniane">Wartość sprzedaży</td>
-
-					<xsl:if test="$showKwotaVAT">
-						<td class="niewypelniane">Kwota VAT</td>
-					</xsl:if>
-
-					<td class="niewypelniane">Stawka podatku</td>
-
-					<xsl:if test="$showStawkaVATDodana">
-						<td class="niewypelniane">Stawka podatku od wartości dodanej</td>
-					</xsl:if>
-
-					<xsl:if test="$showDataDostawy">
-						<td class="niewypelniane">Data dokonania lub zakończenia dostawy towarów lub wykonania usługi lub data otrzymania zapłaty</td>
-					</xsl:if>
-
-					<xsl:if test="$showKlasyfikacja">
-						<td class="niewypelniane">Klasyfikacja</td>
-					</xsl:if>
-
-					<xsl:if test="$showAkcyza">
-						<td class="niewypelniane">Kwota podatku akcyzowego zawarta w cenie towaru</td>
-					</xsl:if>
-
-					<xsl:if test="$showGTUProcedura">
-						<td class="niewypelniane">Oznaczenie dotyczące dostawy towarów i świadczenia usług lub procedury</td>
-					</xsl:if>
-
-					<xsl:if test="$showKursWaluty">
-						<td class="niewypelniane">Kurs waluty z Działu VI ustawy</td>
-					</xsl:if>
-
-					<xsl:if test="$showZal15">
-						<td class="niewypelniane">Znacznik dla towaru lub usługi z załącznika nr 15 do ustawy</td>
-					</xsl:if>
-
-					<xsl:if test="$showStanPrzed">
-						<td class="niewypelniane">Znacznik stanu przed korektą</td>
-					</xsl:if>
-				</tr>
-				<xsl:for-each select="tns:Fa/tns:FaWiersz">
-					<tr>
-						<td class="srodek" width="auto">
-							<xsl:value-of select="tns:NrWierszaFa"/>
-						</td>
-						<td class="lewa" width="auto">
-							<xsl:value-of select="tns:UU_ID"/>
-						</td>
-						<td class="lewa" width="auto">
-							<xsl:value-of select="tns:P_7"/>
-						</td>
-
-						<xsl:if test="$showIndeks">
-							<td class="lewa" width="auto">
-								<xsl:value-of select="tns:Indeks"/>
-							</td>
-						</xsl:if>
-
-						<td class="lewa" width="auto">
-							<xsl:value-of select="tns:P_8A"/>
-						</td>
-						<td class="prawa" width="auto">
-							<xsl:value-of select="tns:P_8B"/>
-						</td>
-						<td class="prawa" width="auto">
-							<xsl:if test="tns:P_9A">
-								<xsl:value-of select="tns:P_9A"/> netto
-							</xsl:if>
-							<xsl:if test="tns:P_9B">
-								<br/>
-								<xsl:value-of select="tns:P_9B"/> brutto
-							</xsl:if>
-						</td>
-
-						<xsl:if test="$showOpusty">
-							<td class="prawa" width="auto">
-								<xsl:value-of select="tns:P_10"/>
-							</td>
-						</xsl:if>
-
-						<td class="prawa" width="auto">
-							<xsl:if test="tns:P_11">
-								<xsl:value-of select="tns:P_11"/> netto
-							</xsl:if>
-							<xsl:if test="tns:P_11A">
-								<br/>
-								<xsl:value-of select="tns:P_11A"/> brutto
-							</xsl:if>
-						</td>
-
-						<xsl:if test="$showKwotaVAT">
-							<td class="prawa" width="auto">
-								<xsl:value-of select="tns:P_11Vat"/>
-							</td>
-						</xsl:if>
-
-						<td class="srodek" width="auto">
-							<xsl:choose>
-								<xsl:when test="tns:P_12 = '23'">
-									<xsl:text>23%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '22'">
-									<xsl:text>22%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '8'">
-									<xsl:text>8%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '7'">
-									<xsl:text>7%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '5'">
-									<xsl:text>5%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '4'">
-									<xsl:text>4%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '3'">
-									<xsl:text>3%</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '0 KR'">
-									<xsl:text>0% w przypadku sprzedaży towarów i świadczenia usług na terytorium kraju</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '0 WDT'">
-									<xsl:text>0% w przypadku wewnątrzwspólnotowej dostawy towarów</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = '0 EX'">
-									<xsl:text>0% w przypadku eksportu towarów</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = 'zw'">
-									<xsl:text>zwolnione od podatku</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = 'oo'">
-									<xsl:text>odwrotne obciążenie</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = 'np I'">
-									<xsl:text>niepodlegające opodatkowaniu</xsl:text>
-								</xsl:when>
-								<xsl:when test="tns:P_12 = 'np II'">
-									<xsl:text>niepodlegające opodatkowaniu na terytorium kraju</xsl:text>
-								</xsl:when>
-							</xsl:choose>
-						</td>
-
-						<xsl:if test="$showStawkaVATDodana">
-							<td class="srodek" width="auto">
-								<xsl:if test="tns:P_12_XII">
-									<xsl:value-of select="tns:P_12_XII"/>
-									<xsl:text>%</xsl:text>
-								</xsl:if>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showDataDostawy">
-							<td class="srodek" width="auto">
-								<xsl:value-of select="tns:P_6A"/>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showKlasyfikacja">
-							<td class="lewa" width="auto">
-								<xsl:if test="tns:GTIN">
-									GTIN:
-									<xsl:value-of select="tns:GTIN"/>;
-								</xsl:if>
-								<xsl:if test="tns:PKWiU">
-									<xsl:if test="tns:GTIN"><br/></xsl:if>
-									PKWiU:
-									<xsl:value-of select="tns:PKWiU"/>;
-								</xsl:if>
-								<xsl:if test="tns:CN">
-									<xsl:if test="tns:GTIN or tns:PKWiU"><br/></xsl:if>
-									CN:
-									<xsl:value-of select="tns:CN"/>;
-								</xsl:if>
-								<xsl:if test="tns:PKOB">
-									<xsl:if test="tns:GTIN or tns:PKWiU or tns:CN"><br/></xsl:if>
-									PKOB:
-									<xsl:value-of select="tns:PKOB"/>;
-								</xsl:if>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showAkcyza">
-							<td class="prawa" width="auto">
-								<xsl:value-of select="tns:KwotaAkcyzy"/>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showGTUProcedura">
-							<td class="srodek" width="auto">
-								<xsl:if test="tns:GTU">
-									<xsl:value-of select="tns:GTU"/>
-								</xsl:if>
-								<xsl:if test="tns:Procedura">
-									<xsl:if test="tns:GTU"><br/></xsl:if>
-									<xsl:value-of select="tns:Procedura"/>
-								</xsl:if>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showKursWaluty">
-							<td class="prawa">
-								<xsl:value-of select="tns:KursWaluty"/>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showZal15">
-							<td class="srodek">
-								<xsl:if test="tns:P_12_Zal_15 = '1'">
-									<input type="checkbox" checked="checked" disabled="disabled"/>
-									<b>1. Tak</b>
-								</xsl:if>
-							</td>
-						</xsl:if>
-
-						<xsl:if test="$showStanPrzed">
-							<td class="srodek">
-								<xsl:if test="tns:StanPrzed = '1'">
-									<input type="checkbox" checked="checked" disabled="disabled"/>
-									<b>1. Tak</b>
-								</xsl:if>
-							</td>
-						</xsl:if>
-					</tr>
-				</xsl:for-each>
-			</table>
-		</xsl:if>
-		<br/>
-	</xsl:template>
-	<xsl:template name="PodliczenieVAT">
-		<xsl:if test="tns:Fa/tns:P_13_1|tns:Fa/tns:P_14_1|tns:Fa/tns:P_13_2|tns:Fa/tns:P_14_2|tns:Fa/tns:P_13_3|tns:Fa/tns:P_14_3|tns:Fa/tns:P_13_6_1|tns:Fa/tns:P_13_6_2|tns:Fa/tns:P_13_6_3|tns:Fa/tns:P_13_7|tns:Fa/tns:P_13_4|tns:Fa/tns:P_14_4|tns:Fa/tns:P_13_5">
-			<b>Podsumowanie wg stawek</b>
-			<br/>
-			<br/>
-			<table class="break-word" width="60%">
-				<tr>
-					<td class="niewypelniane" width="12%">Stawka VAT</td>
-					<td class="niewypelniane" width="12%">Suma wartości sprzedaży netto</td>
-					<td class="niewypelniane" width="12%">Kwota podatku od sumy wartości sprzedaży netto</td>
-					<td class="niewypelniane" width="12%">Kwota podatku od sumy wartości sprzedaży netto, przeliczona zgodnie z przepisami Działu VI ustawy</td>
-					<td class="niewypelniane" width="12%">Kwota podatku od wartości dodanej w przypadku procedury szczególnej, o której mowa w dziale XII w rozdziale 6a ustawy</td>
-					<td>
-						<table width="10%">
-							<tbody>
-								<tr>
-									<td/>
-								</tr>
-							</tbody>
-						</table>
-					</td>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_1|tns:Fa/tns:P_14_1">
-						<td class="wypelniane" width="12%">
-							<xsl:text>22% lub 23%</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_1"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_1"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_1W"/>
-						</td>
-						<td class="niewypelniane" width="12%">
-						</td>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_2|tns:Fa/tns:P_14_2">
-						<td class="wypelniane" width="12%">
-							<xsl:text>7% lub 8%</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_2"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_2"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_2W"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_3|tns:Fa/tns:P_14_3">
-						<td class="wypelniane" width="12%">
-							<xsl:text>5%</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_3"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_3"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_3W"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_6_1">
-						<td class="wypelniane" width="12%">
-							<xsl:text> 0% krajowe</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_6_1"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_6_2">
-						<td class="wypelniane" width="12%">
-							<xsl:text> 0% WDT</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_6_2"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_6_3">
-						<td class="wypelniane" width="12%">
-							<xsl:text>  0% eksport</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_6_3"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_5">
-						<td class="wypelniane" width="12%">
-							<xsl:text>oss</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_5"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_5"/>
-						</td>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_7">
-						<td class="wypelniane" width="12%">
-							<xsl:text>zw</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_7"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_4|tns:Fa/tns:P_14_4|tns:P_14_4W">
-						<td class="wypelniane" width="12%">
-							<xsl:text>ryczałt taxi</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_4"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_4"/>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_14_4W"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_8">
-						<td class="wypelniane" width="12%">
-							<xsl:text>np z wyjątkiem art. 100 ust. 1 pkt 4 ustawy</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_8"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_9">
-						<td class="wypelniane" width="12%">
-							<xsl:text>np wynikające z art. 100 ust. 1 pkt 4 ustawy</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_9"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_10">
-						<td class="wypelniane" width="12%">
-							<xsl:text>oo</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_10"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-				<tr>
-					<xsl:if test="tns:Fa/tns:P_13_11">
-						<td class="wypelniane" width="12%">
-							<xsl:text>marża</xsl:text>
-						</td>
-						<td class="prawa" width="12%">
-							<xsl:value-of select="tns:Fa/tns:P_13_11"/>
-						</td>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-						<td class="niewypelniane" width="12%"/>
-					</xsl:if>
-				</tr>
-			</table>
-		</xsl:if>
-		<table>
-			<tr>
-				<td>
-					<br/>
-					<b>
-						<xsl:if test="((tns:Fa/tns:RodzajFaktury = 'VAT') or (tns:Fa/tns:RodzajFaktury = 'KOR') or (tns:Fa/tns:RodzajFaktury = 'UPR'))">
-					Kwota należności ogółem: 
-					</xsl:if>
-						<xsl:if test="((tns:Fa/tns:RodzajFaktury = 'ZAL') or (tns:Fa/tns:RodzajFaktury = 'KOR_ZAL'))">
-					Otrzymana kwota zapłaty: 
-					</xsl:if>
-						<xsl:if test="((tns:Fa/tns:RodzajFaktury = 'ROZ') or (tns:Fa/tns:RodzajFaktury = 'KOR_ROZ'))">
-					Kwota pozostała do zapłaty: 
-					</xsl:if>
-						<xsl:value-of select="tns:Fa/tns:P_15"/>
-						<xsl:text> </xsl:text>
-						<xsl:value-of select="tns:Fa/tns:KodWaluty"/>
-					</b>
-					<br/>
-					<br/>
-				</td>
-			</tr>
-			<xsl:if test="tns:Fa/tns:KursWalutyZ">
-				<tr>
-					<td>
-						Kurs waluty stosowany do wyliczenia kwoty podatku w przypadkach, o których mowa w dziale VI ustawy na fakturach, o których mowa w art. 106b ust. 1 pkt 4 ustawy: 
-						<b>
-							<xsl:value-of select="tns:Fa/tns:KursWalutyZ"/> PLN/<xsl:value-of select="tns:Fa/tns:KodWaluty"/>
-						</b>
-					<br/>
-					<br/>
-				</td>
-				</tr>
-			</xsl:if>
-		</table>
-	</xsl:template>
-	<xsl:template name="Rozliczenie">
+    <xsl:variable name="showVatAmount" select="boolean(tns:Fa/tns:FaWiersz/tns:P_11Vat[normalize-space(.) != ''])"/>
+    <xsl:variable name="showStanPrzed" select="boolean(tns:Fa/tns:FaWiersz/tns:StanPrzed[normalize-space(.) != ''])"/>
+    <xsl:if test="tns:Fa/tns:FaWiersz">
+        <div class="ksef-section">
+            <h2 class="ksef-section-title">Pozycje</h2>
+            <div class="ksef-currency-note">Faktura wystawiona w walucie <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:KodWaluty"/></span></div>
+            <table class="ksef-items-table">
+                <thead>
+                    <tr>
+                        <th class="ksef-center ksef-nowrap">Lp.</th>
+                        <th class="ksef-name-cell">Nazwa towaru lub usługi</th>
+                        <th class="ksef-right">Cena jedn.</th>
+                        <th class="ksef-right">Ilość</th>
+                        <th class="ksef-center">Miara</th>
+                        <th class="ksef-center">Stawka podatku</th>
+                        <th class="ksef-right">Wartość sprzedaży</th>
+                        <xsl:if test="$showVatAmount"><th class="ksef-right">Wartość sprzedaży VAT</th></xsl:if>
+                        <xsl:if test="$showStanPrzed"><th class="ksef-center">Stan przed</th></xsl:if>
+                    </tr>
+                </thead>
+                <tbody>
+                    <xsl:for-each select="tns:Fa/tns:FaWiersz">
+                        <tr>
+                            <td class="ksef-center"><xsl:choose><xsl:when test="tns:NrWierszaFa"><xsl:value-of select="tns:NrWierszaFa"/></xsl:when><xsl:otherwise><xsl:value-of select="position()"/></xsl:otherwise></xsl:choose></td>
+                            <td class="ksef-name-cell"><xsl:value-of select="tns:P_7"/><xsl:if test="tns:Indeks"><br/><span class="ksef-muted">Indeks: <xsl:value-of select="tns:Indeks"/></span></xsl:if><xsl:if test="tns:UU_ID"><br/><span class="ksef-muted">UU_ID: <xsl:value-of select="tns:UU_ID"/></span></xsl:if></td>
+                            <td class="ksef-right">
+                                <xsl:choose>
+                                    <xsl:when test="tns:P_9B"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="tns:P_9B"/></xsl:call-template><br/><span class="ksef-muted">brutto</span></xsl:when>
+                                    <xsl:when test="tns:P_9A"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="tns:P_9A"/></xsl:call-template><br/><span class="ksef-muted">netto</span></xsl:when>
+                                </xsl:choose>
+                            </td>
+                            <td class="ksef-right"><xsl:value-of select="tns:P_8B"/></td>
+                            <td class="ksef-center"><xsl:value-of select="tns:P_8A"/></td>
+                            <td class="ksef-center"><xsl:call-template name="StawkaVATText"><xsl:with-param name="stawka" select="tns:P_12"/></xsl:call-template></td>
+                            <td class="ksef-right">
+                                <xsl:choose>
+                                    <xsl:when test="tns:P_11A"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="tns:P_11A"/></xsl:call-template><br/><span class="ksef-muted">brutto</span></xsl:when>
+                                    <xsl:when test="tns:P_11"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="tns:P_11"/></xsl:call-template><br/><span class="ksef-muted">netto</span></xsl:when>
+                                </xsl:choose>
+                            </td>
+                            <xsl:if test="$showVatAmount"><td class="ksef-right"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="tns:P_11Vat"/></xsl:call-template></td></xsl:if>
+                            <xsl:if test="$showStanPrzed"><td class="ksef-center"><xsl:if test="tns:StanPrzed = '1'">Tak</xsl:if></td></xsl:if>
+                        </tr>
+                    </xsl:for-each>
+                </tbody>
+            </table>
+        </div>
+    </xsl:if>
+</xsl:template>
+<xsl:template name="PodliczenieVAT">
+    <xsl:if test="tns:Fa/tns:P_15">
+        <div class="ksef-total-line">
+            <xsl:choose>
+                <xsl:when test="tns:Fa/tns:RodzajFaktury = 'ZAL' or tns:Fa/tns:RodzajFaktury = 'KOR_ZAL'">Otrzymana kwota zapłaty: </xsl:when>
+                <xsl:when test="tns:Fa/tns:RodzajFaktury = 'ROZ' or tns:Fa/tns:RodzajFaktury = 'KOR_ROZ'">Kwota pozostała do zapłaty: </xsl:when>
+                <xsl:otherwise>Kwota należności ogółem: </xsl:otherwise>
+            </xsl:choose>
+            <xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="tns:Fa/tns:P_15"/></xsl:call-template>
+            <xsl:text> </xsl:text><xsl:value-of select="tns:Fa/tns:KodWaluty"/>
+        </div>
+    </xsl:if>
+    <xsl:if test="tns:Fa/*[starts-with(local-name(), 'P_13_') and normalize-space(.) != '']">
+        <div class="ksef-section">
+            <h2 class="ksef-section-title">Podsumowanie stawek podatku</h2>
+            <table class="ksef-summary-table">
+                <thead>
+                    <tr>
+                        <th class="ksef-center ksef-nowrap">Lp.</th>
+                        <th>Stawka podatku</th>
+                        <th class="ksef-right">Kwota netto</th>
+                        <th class="ksef-right">Kwota podatku</th>
+                        <th class="ksef-right">Kwota brutto</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <xsl:for-each select="tns:Fa/*[starts-with(local-name(), 'P_13_') and normalize-space(.) != '']">
+                        <xsl:variable name="pole" select="local-name()"/>
+                        <xsl:variable name="vatName">
+                            <xsl:choose>
+                                <xsl:when test="$pole = 'P_13_1'">P_14_1</xsl:when>
+                                <xsl:when test="$pole = 'P_13_2'">P_14_2</xsl:when>
+                                <xsl:when test="$pole = 'P_13_3'">P_14_3</xsl:when>
+                                <xsl:when test="$pole = 'P_13_4'">P_14_4</xsl:when>
+                                <xsl:when test="$pole = 'P_13_5'">P_14_5</xsl:when>
+                                <xsl:otherwise/>
+                            </xsl:choose>
+                        </xsl:variable>
+                        <xsl:variable name="vat" select="../*[local-name() = string($vatName)]"/>
+                        <tr>
+                            <td class="ksef-center"><xsl:value-of select="position()"/></td>
+                            <td>
+                                <xsl:choose>
+                                    <xsl:when test="$pole = 'P_13_1'">23% lub 22%</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_2'">8% lub 7%</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_3'">5%</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_4'">ryczałt taxi</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_5'">OSS</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_6_1'">0% krajowe</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_6_2'">0% WDT</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_6_3'">0% eksport</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_7'">zw</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_8'">np z wyjątkiem art. 100 ust. 1 pkt 4 ustawy</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_9'">np wynikające z art. 100 ust. 1 pkt 4 ustawy</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_10'">oo</xsl:when>
+                                    <xsl:when test="$pole = 'P_13_11'">marża</xsl:when>
+                                    <xsl:otherwise><xsl:value-of select="$pole"/></xsl:otherwise>
+                                </xsl:choose>
+                            </td>
+                            <td class="ksef-right"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="."/></xsl:call-template></td>
+                            <td class="ksef-right">
+                                <xsl:choose>
+                                    <xsl:when test="string-length(normalize-space($vat)) &gt; 0"><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="$vat"/></xsl:call-template></xsl:when>
+                                    <xsl:otherwise>0,00</xsl:otherwise>
+                                </xsl:choose>
+                            </td>
+                            <td class="ksef-right">
+                                <xsl:choose>
+                                    <xsl:when test="string-length(normalize-space($vat)) &gt; 0 and string(number(.)) != 'NaN' and string(number($vat)) != 'NaN'">
+                                        <xsl:value-of select="format-number(number(.) + number($vat), '0,00', 'pl')"/>
+                                    </xsl:when>
+                                    <xsl:otherwise><xsl:call-template name="KwotaPL"><xsl:with-param name="wartosc" select="."/></xsl:call-template></xsl:otherwise>
+                                </xsl:choose>
+                            </td>
+                        </tr>
+                    </xsl:for-each>
+                </tbody>
+            </table>
+        </div>
+    </xsl:if>
+    <xsl:if test="tns:Fa/tns:KursWalutyZ">
+        <div class="ksef-line ksef-muted ksef-block-gap">Kurs waluty stosowany do wyliczenia kwoty podatku: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:KursWalutyZ"/> PLN/<xsl:value-of select="tns:Fa/tns:KodWaluty"/></span></div>
+    </xsl:if>
+</xsl:template>
+<xsl:template name="Rozliczenie">
 		<xsl:if test="tns:Fa/tns:Rozliczenie">
 			<xsl:for-each select="tns:Fa/tns:Rozliczenie">
 				<b>Dodatkowe rozliczenia na fakturze</b>
@@ -2862,294 +2604,44 @@
 		</xsl:if>
 	</xsl:template>
 	<xsl:template name="PrzyczynaKorekty">
-		<xsl:for-each select="tns:Fa">
-			<xsl:if test="tns:PrzyczynaKorekty|tns:TypKorekty|tns:DaneFaKorygowanej|tns:OkresFaKorygowanej|tns:NrFaKorygowany|tns:Podmiot1K|tns:Podmiot2K">
-				<b>Korekta</b>
-				<br/>
-				<br/>
-				<xsl:if test="tns:PrzyczynaKorekty">
-					<table class="break-word" width="100%">
-						<tr>
-							<td class="niewypelniane" width="25%">Przyczyna korekty dla faktur korygujących</td>
-							<td class="wypelniane" width="75%">
-								<xsl:value-of select="tns:PrzyczynaKorekty"/>
-							</td>
-						</tr>
-					</table>
-					<br/>
-				</xsl:if>
-				<xsl:if test="tns:TypKorekty">
-					<table width="100%">
-						<tr>
-							<td class="niewypelniane" width="25%">Typ skutku korekty w ewidencji dla podatku od towarów i usług</td>
-							<td class="wypelniane" width="75%">
-								<xsl:choose>
-									<xsl:when test="tns:TypKorekty = '1'">
-										<xsl:text>Korekta skutkująca w dacie ujęcia faktury pierwotnej</xsl:text>
-									</xsl:when>
-									<xsl:when test="tns:TypKorekty = '2'">
-										<xsl:text>Korekta skutkująca w dacie wystawienia faktury korygującej</xsl:text>
-									</xsl:when>
-									<xsl:when test="tns:TypKorekty = '3'">
-										<xsl:text>Korekta skutkująca w dacie innej, w tym gdy dla różnych pozycji faktury korygującej daty te są różne</xsl:text>
-									</xsl:when>
-								</xsl:choose>
-							</td>
-						</tr>
-					</table>
-					<br/>
-				</xsl:if>
-				<xsl:if test="tns:DaneFaKorygowanej">
-					<table class="break-word">
-						<tr>
-							<td class="niewypelniane" width="10%">Znacznik faktury korygowanej</td>
-							<td class="niewypelniane" width="10%">Data wystawienia faktury korygowanej</td>
-							<td class="niewypelniane" width="50%">Numer faktury korygowanej</td>
-							<td class="niewypelniane" width="30%">Numer identyfikujący fakturę korygowaną w KSeF</td>
-						</tr>
-						<xsl:for-each select="tns:DaneFaKorygowanej">
-							<tr>
-								<td class="wypelniane" width="10%">
-									<xsl:if test="tns:NrKSeF = '1'">
-										<i>
-											<xsl:text>KSeF</xsl:text>
-										</i>
-									</xsl:if>
-									<xsl:if test="tns:NrKSeFN = '1'">
-										<i>
-											<xsl:text>poza KSeF</xsl:text>
-										</i>
-									</xsl:if>
-								</td>
-								<td class="srodek" width="10%">
-									<xsl:value-of select="tns:DataWystFaKorygowanej"/>
-								</td>
-								<td class="wypelniane" width="50%">
-									<xsl:value-of select="tns:NrFaKorygowanej"/>
-								</td>
-								<td class="wypelniane" width="30%">
-									<xsl:value-of select="tns:NrKSeFFaKorygowanej"/>
-								</td>
-							</tr>
-						</xsl:for-each>
-					</table>
-					<br/>
-				</xsl:if>
-				<xsl:if test="tns:OkresFaKorygowanej">
-					<table class="break-word">
-						<tr>
-							<td class="niewypelniane" width="25%">Dla faktury korygującej, o której mowa w art. 106j ust. 3 ustawy - okres, do którego odnosi się udzielany opust lub udzielana obniżka, w przypadku gdy podatnik udziela opustu lub obniżki ceny w odniesieniu do dostaw towarów lub usług dokonanych lub świadczonych na rzecz jednego odbiorcy w danym okresie</td>
-							<td class="wypelniane" width="75%">
-								<xsl:value-of select="tns:OkresFaKorygowanej"/>
-							</td>
-						</tr>
-					</table>
-					<br/>
-				</xsl:if>
-				<xsl:if test="tns:NrFaKorygowany">
-					<table class="break-word">
-						<tr>
-							<td class="niewypelniane" width="25%">Poprawny numer faktury korygowanej w przypadku, gdy przyczyną korekty jest błędny numer faktury korygowanej</td>
-							<td class="wypelniane" width="75%">
-								<xsl:value-of select="tns:NrFaKorygowany"/>
-							</td>
-						</tr>
-					</table>
-					<br/>
-				</xsl:if>
-				<xsl:if test="tns:Podmiot1K">
-					<xsl:for-each select="tns:Podmiot1K">
-						<table>
-							<tr>
-								<td class="niewypelniane">Dane sprzedawcy występujące w fakturze korygowanej</td>
-							</tr>
-						</table>
-						<table class="break-word">
-							<tr>
-								<td class="niewypelniane" width="15%">Kod (prefiks) podatnika VAT UE</td>
-								<td class="niewypelniane" width="15%">NIP</td>
-								<td class="niewypelniane" width="70%">Imię i nazwisko lub nazwa</td>
-							</tr>
-							<tr>
-								<td class="srodek" width="15%">
-									<xsl:value-of select="tns:PrefiksPodatnika"/>
-								</td>
-								<xsl:for-each select="tns:DaneIdentyfikacyjne">
-									<td class="srodek" width="15%">
-										<xsl:value-of select="tns:NIP"/>
-									</td>
-									<td class="lewa" width="70%">
-										<xsl:if test="tns:Nazwa">
-											<xsl:value-of select="tns:Nazwa"/>
-										</xsl:if>
-									</td>
-								</xsl:for-each>
-							</tr>
-						</table>
-						<br/>
-						<xsl:for-each select="tns:Adres">
-							<table class="break-word">
-								<tr>
-									<td class="niewypelniane">Adres podatnika</td>
-								</tr>
-							</table>
-							<table class="break-word">
-								<tr>
-									<td class="niewypelniane" width="10%">Kod kraju</td>
-									<td class="niewypelniane" width="80%">Adres</td>
-									<td class="niewypelniane" width="10%">GLN</td>
-								</tr>
-								<tr>
-									<td class="srodek" style="width:10%">
-										<xsl:apply-templates select="tns:KodKraju"/>
-									</td>
-									<td class="lewa" style="width:80%">
-										<xsl:apply-templates select="tns:AdresL1"/>
-										<xsl:if test="tns:AdresL2">
-											<xsl:text> </xsl:text>
-											<xsl:apply-templates select="tns:AdresL2"/>
-										</xsl:if>
-									</td>
-									<td class="srodek" style="width:10%">
-										<xsl:if test="tns:GLN">
-											<xsl:value-of select="tns:GLN"/>
-										</xsl:if>
-									</td>
-								</tr>
-							</table>
-							<br/>
-						</xsl:for-each>
-					</xsl:for-each>
-				</xsl:if>
-				<xsl:if test="tns:Podmiot2K">
-					<xsl:for-each select="tns:Podmiot2K">
-						<table>
-							<tr>
-								<td class="niewypelniane" colspan="6">Dane nabywcy występujące na fakturze korygowanej <xsl:number value="position()" format=" (1) "/>
-								</td>
-							</tr>
-						</table>
-						<table class="break-word">
-							<tr>
-								<xsl:if test="tns:DaneIdentyfikacyjne/tns:NIP">
-									<td class="niewypelniane" width="20%">NIP</td>
-								</xsl:if>
-								<xsl:if test="tns:DaneIdentyfikacyjne/tns:KodUE">
-									<td class="niewypelniane" width="10%">Kod (prefiks) nabywcy VAT UE</td>
-									<td class="niewypelniane" width="10%">Numer Identyfikacyjny VAT kontrahenta UE</td>
-								</xsl:if>
-								<xsl:if test="tns:DaneIdentyfikacyjne/tns:NrID">
-									<td class="niewypelniane" width="20%">Kod kraju nadania  i identyfikator podatkowy inny</td>
-								</xsl:if>
-								<xsl:if test="tns:DaneIdentyfikacyjne/tns:BrakID">
-									<td class="niewypelniane" width="20%">Podmiot nie posiada identyfikatora podatkowego lub identyfikator nie występuje na fakturze:</td>
-								</xsl:if>
-								<td class="niewypelniane" width="80%">Imię i nazwisko lub nazwa</td>
-							</tr>
-							<tr>
-								<xsl:for-each select="tns:DaneIdentyfikacyjne">
-									<xsl:if test="tns:NIP">
-										<td class="srodek" width="20%">
-											<xsl:value-of select="tns:NIP"/>
-										</td>
-									</xsl:if>
-									<xsl:if test="tns:KodUE">
-										<td class="srodek" width="10%">
-											<xsl:value-of select="tns:KodUE"/>
-										</td>
-										<td class="srodek" width="10%">
-											<xsl:value-of select="tns:NrVatUE"/>
-										</td>
-									</xsl:if>
-									<xsl:if test="tns:NrID">
-										<td class="srodek" width="20%">
-											<xsl:apply-templates select="tns:KodKraju"/>
-											<xsl:text> </xsl:text>
-											<xsl:value-of select="tns:NrID"/>
-										</td>
-									</xsl:if>
-									<xsl:if test="tns:BrakID = '1'">
-										<td class="srodek" width="20%">
-											<input type="checkbox" checked="checked" disabled="disabled"/>
-											<b>
-												<xsl:text>1. Tak</xsl:text>
-											</b>
-										</td>
-									</xsl:if>
-									<td class="lewa" width="80%">
-										<xsl:if test="tns:Nazwa">
-											<xsl:value-of select="tns:Nazwa"/>
-										</xsl:if>
-									</td>
-								</xsl:for-each>
-							</tr>
-						</table>
-						<br/>
-						<xsl:for-each select="tns:Adres">
-							<table class="break-word">
-								<tr>
-									<td class="niewypelniane">Adres nabywcy</td>
-								</tr>
-							</table>
-							<table class="break-word">
-								<tr>
-									<td class="niewypelniane" width="10%">Kod kraju</td>
-									<td class="niewypelniane" width="80%">Adres</td>
-									<td class="niewypelniane" width="10%">GLN</td>
-								</tr>
-								<tr>
-									<td class="srodek" style="width:10%">
-										<xsl:apply-templates select="tns:KodKraju"/>
-									</td>
-									<td class="lewa" style="width:80%">
-										<xsl:apply-templates select="tns:AdresL1"/>
-										<xsl:if test="tns:AdresL2">
-											<xsl:text> </xsl:text>
-											<xsl:apply-templates select="tns:AdresL2"/>
-										</xsl:if>
-									</td>
-									<td class="srodek" style="width:10%">
-										<xsl:if test="tns:GLN">
-											<xsl:value-of select="tns:GLN"/>
-										</xsl:if>
-									</td>
-								</tr>
-							</table>
-							<br/>
-						</xsl:for-each>
-						<xsl:if test="tns:IDNabywcy">
-							<div>
-								Unikalny klucz powiązania danych nabywcy na fakturach korygujących, w przypadku gdy dane nabywcy na fakturze korygującej zmieniły się w stosunku do danych na fakturze korygowanej: 
-							<b>
-									<xsl:value-of select="tns:IDNabywcy"/>
-								</b>
-							</div>
-							<br/>
-						</xsl:if>
-					</xsl:for-each>
-				</xsl:if>
-			</xsl:if>
-			<xsl:if test="tns:P_15ZK">
-				<div>
-					W przypadku korekt faktur zaliczkowych - kwota zapłaty przed korektą. W przypadku korekt faktur, o których mowa w art. 106f ust. 3 ustawy - kwota pozostała do zapłaty przed korektą: 
-							<b>
-						<xsl:value-of select="tns:P_15ZK"/>
-					</b>
-				</div>
-				<br/>
-			</xsl:if>
-			<xsl:if test="tns:KursWalutyZK">
-				<div>
-					Kurs waluty stosowany do wyliczenia kwoty podatku w przypadkach, o których mowa w dziale VI ustawy przed korektą: 
-							<b>
-						<xsl:value-of select="tns:KursWalutyZK"/>
-					</b>
-				</div>
-				<br/>
-			</xsl:if>
-		</xsl:for-each>
-	</xsl:template>
-	<xsl:template name="ZaliczkaCzesciowa">
+    <xsl:if test="tns:Fa/tns:PrzyczynaKorekty or tns:Fa/tns:TypKorekty or tns:Fa/tns:DaneFaKorygowanej or tns:Fa/tns:OkresFaKorygowanej or tns:Fa/tns:NrFaKorygowany">
+        <div class="ksef-section no-border">
+            <div class="ksef-two-col">
+                <div class="ksef-col">
+                    <h2 class="ksef-section-title">Dane faktury korygowanej</h2>
+                    <xsl:if test="tns:Fa/tns:PrzyczynaKorekty">
+                        <div class="ksef-line">Przyczyna korekty dla faktur korygujących: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:PrzyczynaKorekty"/></span></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Fa/tns:TypKorekty">
+                        <div class="ksef-line">Typ skutku korekty: <span class="ksef-bold"><xsl:choose><xsl:when test="tns:Fa/tns:TypKorekty = '1'">korekta w dacie ujęcia faktury pierwotnej</xsl:when><xsl:when test="tns:Fa/tns:TypKorekty = '2'">korekta w dacie wystawienia faktury korygującej</xsl:when><xsl:when test="tns:Fa/tns:TypKorekty = '3'">korekta w innej dacie</xsl:when><xsl:otherwise><xsl:value-of select="tns:Fa/tns:TypKorekty"/></xsl:otherwise></xsl:choose></span></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Fa/tns:OkresFaKorygowanej">
+                        <div class="ksef-line">Okres faktury korygowanej: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:OkresFaKorygowanej"/></span></div>
+                    </xsl:if>
+                    <xsl:if test="tns:Fa/tns:NrFaKorygowany">
+                        <div class="ksef-line">Poprawny numer faktury korygowanej: <span class="ksef-bold"><xsl:value-of select="tns:Fa/tns:NrFaKorygowany"/></span></div>
+                    </xsl:if>
+                </div>
+                <div class="ksef-col">
+                    <h2 class="ksef-section-title">Dane identyfikacyjne faktury korygowanej</h2>
+                    <xsl:for-each select="tns:Fa/tns:DaneFaKorygowanej">
+                        <xsl:if test="position() &gt; 1"><div class="ksef-block-gap"/></xsl:if>
+                        <xsl:if test="tns:DataWystFaKorygowanej">
+                            <div class="ksef-line">Data wystawienia faktury, której dotyczy faktura korygująca: <span class="ksef-bold"><xsl:value-of select="tns:DataWystFaKorygowanej"/></span></div>
+                        </xsl:if>
+                        <xsl:if test="tns:NrFaKorygowanej">
+                            <div class="ksef-line">Numer faktury korygowanej: <span class="ksef-bold"><xsl:value-of select="tns:NrFaKorygowanej"/></span></div>
+                        </xsl:if>
+                        <xsl:if test="tns:NrKSeFFaKorygowanej">
+                            <div class="ksef-line">Numer KSeF faktury korygowanej: <span class="ksef-bold"><xsl:value-of select="tns:NrKSeFFaKorygowanej"/></span></div>
+                        </xsl:if>
+                    </xsl:for-each>
+                </div>
+            </div>
+        </div>
+    </xsl:if>
+</xsl:template>
+<xsl:template name="ZaliczkaCzesciowa">
 		<xsl:if test="tns:Fa/tns:ZaliczkaCzesciowa">
 			<table>
 				<b>Zaliczka Częściowa</b>

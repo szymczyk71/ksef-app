@@ -210,11 +210,42 @@ window.clearInvoiceCache = async () => {
 window.addEventListener('DOMContentLoaded', async () => {
     const { api } = window;
 
-    const actScreen = document.getElementById('activation-screen');
-    const dashScreen = document.getElementById('dashboard-screen');
     const displayNip = document.getElementById('display-nip');
     const displayCompanyName = document.getElementById('display-company-name');
     const searchBtn = document.getElementById('search-btn');
+
+    const settingsBtn = document.getElementById('settings-btn');
+    const openSettingsHeaderBtn = document.getElementById('open-settings-header');
+    const quickDownloadXmlBtn = document.getElementById('quick-download-xml');
+    const quickDownloadPdfBtn = document.getElementById('quick-download-pdf');
+    const quickKsefInput = document.getElementById('quick-ksef-input');
+    const accountSelector = document.getElementById('account-selector');
+    const addAccountBtn = document.getElementById('add-account-btn');
+    const deleteAccountBtn = document.getElementById('delete-account-btn');
+    const clearCacheBtn = document.getElementById('clear-cache-btn');
+    const closeSettingsBtn = document.getElementById('close-settings');
+    const closeInvoicePreviewBtn = document.getElementById('close-invoice-preview');
+
+    settingsBtn?.addEventListener('click', window.openSettings);
+    openSettingsHeaderBtn?.addEventListener('click', window.openSettings);
+
+    quickDownloadXmlBtn?.addEventListener('click', () => {
+        window.downloadFile(quickKsefInput?.value || '', 'xml');
+    });
+
+    quickDownloadPdfBtn?.addEventListener('click', () => {
+        window.downloadFile(quickKsefInput?.value || '', 'pdf');
+    });
+
+    accountSelector?.addEventListener('change', window.switchAccount);
+    addAccountBtn?.addEventListener('click', window.addNewAccount);
+    deleteAccountBtn?.addEventListener('click', window.deleteCurrentAccount);
+    clearCacheBtn?.addEventListener('click', window.clearInvoiceCache);
+    closeSettingsBtn?.addEventListener('click', window.closeSettings);
+
+    if (typeof window.closeInvoicePreview === 'function') {
+        closeInvoicePreviewBtn?.addEventListener('click', window.closeInvoicePreview);
+    }
 
     // Funkcja wczytująca dane przy starcie
     async function loadKsefData() {

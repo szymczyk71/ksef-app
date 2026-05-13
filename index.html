@@ -2,12 +2,13 @@
 <html lang="pl">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data: blob:; connect-src 'self' https://api.ksef.mf.gov.pl https://ksef-manager-gamma.vercel.app; font-src 'self' data:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.ksef.mf.gov.pl https://ksef-manager-gamma.vercel.app; font-src 'self' data:;">
     <title>KSeF Manager Client</title>
     <link rel="stylesheet" href="./style.css">
     <script src="node_modules/jspdf/dist/jspdf.umd.min.js"></script>
     <script src="node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js"></script>
 
+    <script src="qrcode.min.js"></script>
     <script src="pdf-generator.js"></script>
     <script src="render-invoices.js"></script>
     <script src="app.js"></script>
@@ -135,7 +136,7 @@
             </button>
         </div>
 
-        <button onclick="openSettings()" id="settings-btn" class="mt-10 text-[10px] text-slate-500 hover:text-white uppercase font-bold tracking-widest">
+        <button id="settings-btn" class="mt-10 text-[10px] text-slate-500 hover:text-white uppercase font-bold tracking-widest">
             ⚙️ Ustawienia
         </button>
     </aside>
@@ -150,7 +151,7 @@
                     <span id="display-nip" class="bg-blue-100 text-blue-700 px-3 py-0.5 rounded-full font-bold text-xs">NIP: ---</span>
                 </p>
             </div>
-            <button onclick="openSettings()" id="open-settings-header" class="border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 px-4 py-2 rounded-lg font-bold text-xs transition-all flex items-center gap-2 shadow-sm uppercase tracking-wider">
+            <button id="open-settings-header" class="border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 px-4 py-2 rounded-lg font-bold text-xs transition-all flex items-center gap-2 shadow-sm uppercase tracking-wider">
                 <span>⚙️ Ustawienia</span>
             </button>
         </div>
@@ -159,8 +160,12 @@
             <h2 class="text-blue-700 font-bold mb-4">Szybkie pobieranie po Numerze KSeF</h2>
             <div class="flex gap-3">
                 <input type="text" id="quick-ksef-input" placeholder="Wklej pełny numer KSeF..." class="flex-1 border border-slate-300 p-3 rounded-md outline-none focus:ring-2 focus:ring-blue-100 font-mono text-sm">
-                <button onclick="downloadFile(document.getElementById('quick-ksef-input').value, 'xml')" class="bg-slate-600 hover:bg-slate-700 text-white px-6 py-2 rounded font-bold text-sm transition-all">Pobierz XML</button>
-                <button onclick="downloadFile(document.getElementById('quick-ksef-input').value, 'pdf')" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded font-bold text-sm transition-all shadow-md shadow-blue-200">Pobierz PDF</button>
+                <button id="quick-download-xml" class="bg-slate-600 hover:bg-slate-700 text-white px-6 py-2 rounded font-bold text-sm transition-all">
+                    Pobierz XML
+                </button>
+                <button id="quick-download-pdf" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded font-bold text-sm transition-all shadow-md shadow-blue-200">
+                    Pobierz PDF
+                </button>
             </div>
         </div>
 
@@ -180,12 +185,12 @@
         <div class="mb-4 bg-slate-50 p-3 rounded border border-slate-200 flex items-end justify-between gap-2">
             <div class="flex-1">
                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Aktywne konto</label>
-                <select id="account-selector" onchange="switchAccount()" class="w-full text-sm border-slate-300 rounded p-1.5 focus:ring-blue-500">
+                <select id="account-selector" class="w-full text-sm border-slate-300 rounded p-1.5 focus:ring-blue-500">
                 </select>
             </div>
 
             <button
-                    onclick="addNewAccount()"
+                    id="add-account-btn"
                     type="button"
                     class="bg-blue-100 hover:bg-blue-200 text-blue-700 w-8 h-8 rounded flex items-center justify-center font-bold text-lg shadow-sm transition-colors shrink-0"
                     title="Dodaj nowe konto"
@@ -194,7 +199,7 @@
             </button>
 
             <button
-                    onclick="deleteCurrentAccount()"
+                    id="delete-account-btn"
                     type="button"
                     class="bg-red-100 hover:bg-red-200 text-red-700 w-8 h-8 rounded flex items-center justify-center font-bold text-lg shadow-sm transition-colors shrink-0"
                     title="Usuń wybrane konto"
@@ -227,7 +232,7 @@
             <div class="pt-4 border-t border-slate-200 mt-4">
                 <button
                         type="button"
-                        onclick="clearInvoiceCache()"
+                        id="clear-cache-btn"
                         class="w-full border border-red-200 text-red-600 hover:bg-red-50 py-3 rounded-xl font-bold"
                 >
                     Wyczyść lokalny cache faktur
@@ -235,7 +240,7 @@
             </div>
 
             <div class="flex gap-3 pt-6">
-                <button onclick="closeSettings()" id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">
+                <button id="close-settings" class="flex-1 bg-gray-100 py-3 rounded-xl font-bold text-slate-500 hover:bg-gray-200">
                     Anuluj
                 </button>
                 <button id="save-ksef" class="flex-1 bg-blue-600 py-3 rounded-xl font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700">
@@ -250,7 +255,7 @@
     <div class="bg-white w-full max-w-7xl h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
             <h2 class="text-lg font-bold text-slate-800">Podgląd faktury</h2>
-            <button onclick="closeInvoicePreview()" class="border border-slate-200 text-slate-600 hover:bg-slate-100 px-4 py-2 rounded-lg font-bold text-xs uppercase">
+            <button id="close-invoice-preview" class="border border-slate-200 text-slate-600 hover:bg-slate-100 px-4 py-2 rounded-lg font-bold text-xs uppercase">
                 Zamknij
             </button>
         </div>
