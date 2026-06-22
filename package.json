@@ -1,6 +1,6 @@
 {
   "name": "ksef-app",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "author": "Szymon",
   "description": "KSeF Manager Client",
   "main": "main.js",
@@ -48,7 +48,6 @@
     }
   },
   "devDependencies": {
-    "@electron/rebuild": "^3.7.2",
     "dotenv": "^17.4.2",
     "dotenv-cli": "^11.0.0",
     "electron": "^41.0.3",

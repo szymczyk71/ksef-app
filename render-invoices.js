@@ -46,6 +46,34 @@ function splitIntoLines(text, maxLen = 35, maxLines = 4) {
     return lines.slice(0, maxLines);
 }
 
+function buildBeneficiaryLines(name, address) {
+    const cleanName = escapePliText(name);
+    const cleanAddress = escapePliText(address);
+
+    // Najpierw cała nazwa do maks. 4 linii
+    const allNameLines = splitIntoLines(cleanName, 35, 4);
+    const result = allNameLines.filter(Boolean);
+
+    // Ostrzeżenie tylko wtedy, gdy sama nazwa nie mieści się w 4x35
+    const wasNameTruncated = cleanName.length > result.join(" ").length;
+
+    // Jeśli nazwa zajęła mniej niż 4 linie, próbujemy dołożyć adres
+    if (result.length < 4 && cleanAddress) {
+        const freeSlots = 4 - result.length;
+        const addressLines = splitIntoLines(cleanAddress, 35, freeSlots).filter(Boolean);
+        result.push(...addressLines);
+    }
+
+    while (result.length < 4) {
+        result.push("");
+    }
+
+    return {
+        lines: result.slice(0, 4),
+        wasNameTruncated
+    };
+}
+
 window.renderInvoices = async (invoices) => {
     const container = document.getElementById('results-container');
 
@@ -381,21 +409,26 @@ window.downloadSelectedPli = async () => {
     let pliContent = "";
     let skippedCount = 0;
     let exportedKsefNumbers = [];
+    const truncatedBeneficiaries = [];
 
     const today = new Date();
     const dataRozliczenia = today.toISOString().split('T')[0].replace(/-/g, '');
 
-    for (const ksef of selectedKsefNumbers) {
-        try {
-            const res = await window.api.getInvoiceXml(ksef);
-            if (res.success) {
+    try {
+        for (const ksef of selectedKsefNumbers) {
+            try {
+                const res = await window.api.getInvoiceXml(ksef);
+                if (!res.success) continue;
+
                 const parser = new DOMParser();
                 const xml = parser.parseFromString(res.xmlString, "text/xml");
 
                 const findVal = (name) => {
                     const els = xml.getElementsByTagName("*");
                     for (let i = 0; i < els.length; i++) {
-                        if (els[i].localName === name || els[i].nodeName.endsWith(`:${name}`)) return els[i].textContent.trim();
+                        if (els[i].localName === name || els[i].nodeName.endsWith(`:${name}`)) {
+                            return (els[i].textContent || "").trim();
+                        }
                     }
                     return "";
                 };
@@ -410,31 +443,42 @@ window.downloadSelectedPli = async () => {
                 }
 
                 const kwotaGrosze = Math.round(parseFloat(kwotaBruttoZl) * 100);
-                const nazwaOdb = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`;
+                if (!Number.isFinite(kwotaGrosze)) {
+                    skippedCount++;
+                    continue;
+                }
+
+                const nazwaOdb = findVal('Nazwa') || `${findVal('ImiePierwsze')} ${findVal('Nazwisko')}`.trim();
                 const ulica = findVal('Ulica');
                 const nrDomu = findVal('NrDomu');
                 const kod = findVal('KodPocztowy');
                 const miasto = findVal('Miejscowosc');
 
-                const rachNadawcyClean = activeAcc.bankAccount.replace(/[^0-9]/g, '');
-                const rachOdbiorcyClean = rachunekOdbiorcy.replace(/[^0-9]/g, '');
+                const rachNadawcyClean = String(activeAcc.bankAccount || "").replace(/\D/g, '');
+                const rachOdbiorcyClean = String(rachunekOdbiorcy || "").replace(/\D/g, '');
+
+                if (rachNadawcyClean.length < 10 || rachOdbiorcyClean.length < 10) {
+                    skippedCount++;
+                    continue;
+                }
 
                 const sorterNadawcy = rachNadawcyClean.substring(2, 10);
                 const sorterOdbiorcy = rachOdbiorcyClean.substring(2, 10);
 
-                const odbiorcaNazwaLines = splitIntoLines(nazwaOdb, 35, 2);
-                const odbiorcaAdres1 = escapePliText(`${ulica} ${nrDomu}`);
-                const odbiorcaAdres2 = escapePliText(`${kod} ${miasto}`);
+                // ODBIORCA: dynamiczne zarządzanie 4 liniami
+                const pelnyAdresOdb = [ulica, nrDomu, kod, miasto].filter(Boolean).join(" ");
+                const beneficiary = buildBeneficiaryLines(nazwaOdb, pelnyAdresOdb);
+                const poleOdbiorcy = `"${beneficiary.lines.join("|")}"`;
 
-                const odbiorcaLines = [
-                    odbiorcaNazwaLines[0] || "",
-                    odbiorcaNazwaLines[1] || "",
-                    odbiorcaAdres1.substring(0, 35),
-                    odbiorcaAdres2.substring(0, 35)
-                ];
+                if (beneficiary.wasNameTruncated) {
+                    truncatedBeneficiaries.push({
+                        ksef,
+                        invoiceNumber: nrFaktury || ksef,
+                        name: nazwaOdb
+                    });
+                }
 
-                const poleOdbiorcy = `"${odbiorcaLines.join("|")}"`;
-
+                // NADAWCA: 2 linie nazwy + 2 linie adresu
                 const wpisanaNazwa = activeAcc.companyName || `NIP: ${activeAcc.nip}`;
                 const wpisanyAdres = activeAcc.companyAddress || "";
 
@@ -452,21 +496,27 @@ window.downloadSelectedPli = async () => {
 
                 const poleNadawcy = `"${linieNadawcy.join("|")}"`;
 
-                const bezpiecznyTytul = `Zapłata za fakturę ${nrFaktury}`.replace(/\|/g, "").replace(/"/g, "'").substring(0, 35);
+                // TYTUŁ: 4 linie po 35 znaków
+                const tytulLines = splitIntoLines(`Zapłata za fakturę ${nrFaktury}`, 35, 4);
+                const poleTytulu = `"${tytulLines.join("|")}"`;
 
-                const line = `110,${dataRozliczenia},${kwotaGrosze},${sorterNadawcy},0,"${rachNadawcyClean}","${rachOdbiorcyClean}",${poleNadawcy},${poleOdbiorcy},0,${sorterOdbiorcy},"${bezpiecznyTytul}|||","","","51","${Date.now()}"\n`;
+                const line =
+                    `110,${dataRozliczenia},${kwotaGrosze},${sorterNadawcy},${sorterOdbiorcy},` +
+                    `"${rachNadawcyClean}","${rachOdbiorcyClean}",${poleNadawcy},${poleOdbiorcy},` +
+                    `,${sorterOdbiorcy},${poleTytulu},"","","51","",""\n`;
 
                 pliContent += line;
                 exportedKsefNumbers.push(ksef);
+            } catch (error) {
+                console.error(`Błąd tworzenia PLI dla ${ksef}:`, error);
             }
-        } catch (error) {
-            // Ciche pominięcie błędu
         }
-    }
 
-    if (pliContent === "") {
-        alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
-    } else {
+        if (pliContent === "") {
+            alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
+            return;
+        }
+
         const dateStr = today.toISOString().split('T')[0];
         const saveRes = await window.api.saveTextFile({
             defaultFilename: `Paczka_Przelewow_${dateStr}.pli`,
@@ -478,16 +528,31 @@ window.downloadSelectedPli = async () => {
             await window.api.markExportedPli(exportedKsefNumbers);
 
             let msg = `Pomyślnie wygenerowano plik z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
+
             if (skippedCount > 0) {
-                msg += `\n\n(Pominięto ${skippedCount} faktur, które nie miały zdefiniowanego konta bankowego).`;
+                msg += `\n\n(Pominięto ${skippedCount} faktur, które nie miały zdefiniowanego konta bankowego lub miały niepełne dane).`;
             }
+
+            if (truncatedBeneficiaries.length > 0) {
+                const previewList = truncatedBeneficiaries
+                    .slice(0, 5)
+                    .map(item => `- ${item.invoiceNumber}: ${item.name}`)
+                    .join('\n');
+
+                msg += `\n\nUwaga: ${truncatedBeneficiaries.length} nazw odbiorców przekroczyło limit 140 znaków (4x35) w formacie PLI. Nazwy zostały skrócone, ale paczka została utworzona.\n\n${previewList}`;
+
+                if (truncatedBeneficiaries.length > 5) {
+                    msg += `\n... i ${truncatedBeneficiaries.length - 5} kolejnych.`;
+                }
+            }
+
             alert(msg);
 
             const searchBtn = document.getElementById('search-btn');
             if (searchBtn) searchBtn.click();
         }
+    } finally {
+        btn.innerText = originalText;
+        btn.disabled = false;
     }
-
-    btn.innerText = originalText;
-    btn.disabled = false;
 };

@@ -20,8 +20,8 @@ const { InvoiceCache } = require('./invoice-cache');
 const invoiceCachePath = path.join(app.getPath('userData'), 'invoice-cache.db');
 const invoiceCache = new InvoiceCache(invoiceCachePath);
 const PAGE_SIZE = 250;
-const CACHE_SYNC_TTL_MS = 15 * 60 * 1000;
-const INITIAL_INCREMENTAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+const CACHE_SYNC_TTL_MS = 60 * 60 * 1000;
+const INITIAL_INCREMENTAL_LOOKBACK_MS = 6 * 60 * 60 * 1000;
 const CACHE_RETENTION_DAYS = 180;
 const activeBackgroundSyncs = new Set();
 const backgroundSyncTimers = new Map();
@@ -425,7 +425,7 @@ async function fetchAndCacheInBackground(event, params) {
         if (data.isTruncated) break;
 
         pageOffset += 1;
-        await sleep(250);
+        await sleep(1000);
     }
 
     if (complete) {
@@ -808,12 +808,12 @@ async function ensureIncrementalSync({ accessToken, accountNip, subjectType }) {
             }
             currentFromIso = lastPermanentStorageDate;
             pageOffset = 0;
-            await sleep(500);
+            await sleep(1500);
             continue;
         }
 
         pageOffset += 1;
-        await sleep(250);
+        await sleep(1000);
     }
 
     invoiceCache.setSyncState(
