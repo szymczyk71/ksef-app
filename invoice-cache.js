@@ -1,6 +1,6 @@
 const Database = require('better-sqlite3');
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 function toUtcIso(value) {
     if (!value) return null;
@@ -147,6 +147,15 @@ class InvoiceCache {
 
         this.getSyncStateStmt = this.db.prepare(`SELECT * FROM sync_state WHERE account_nip = ? AND subject_type = ?`);
         this.insertWindowStmt = this.db.prepare(`INSERT INTO cache_windows (account_nip, subject_type, date_type, from_iso, to_iso, complete, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+        this.updateContractorStmt = this.db.prepare(`
+            UPDATE invoice_cache
+            SET seller_name = @seller_name,
+                seller_nip = @seller_nip,
+                updated_at = @updated_at
+            WHERE account_nip = @account_nip
+              AND subject_type = @subject_type
+              AND ksef_number = @ksef_number
+        `);
 
         this.isRangeCoveredStmt = this.db.prepare(`
             SELECT 1 FROM cache_windows 
@@ -184,7 +193,7 @@ class InvoiceCache {
 
     // --- CZYSZCZENIE 1: Zrozumienie danych bezpośrednio z KSeF ---
     normalizeMetadata(accountNip, subjectType, item) {
-        const isSales = subjectType === 'Sales'; // lub inny status, który wysyłasz
+        const isSales = subjectType === 'Subject1' || subjectType === 'Sales';
 
         // Elastyczne wyciąganie nazwy (obsługuje surowy KSeF oraz ew. zmapowane już dane)
         const contractorName = isSales
@@ -227,6 +236,19 @@ class InvoiceCache {
 
         this.upsertTx(rows);
         return rows.length;
+    }
+
+    updateContractor(accountNip, subjectType, ksefNumber, contractorName, contractorNip) {
+        if (!accountNip || !subjectType || !ksefNumber || !contractorName) return 0;
+
+        return this.updateContractorStmt.run({
+            account_nip: accountNip,
+            subject_type: subjectType,
+            ksef_number: ksefNumber,
+            seller_name: contractorName,
+            seller_nip: contractorNip || null,
+            updated_at: new Date().toISOString()
+        }).changes;
     }
 
     getSyncState(accountNip, subjectType) {

@@ -6,6 +6,7 @@ const fs = require('fs');
 const axios = require('axios');
 const forge = require('node-forge');
 const { machineIdSync } = require('node-machine-id');
+const { parseStringPromise, processors } = require('xml2js');
 
 const iconv = require('iconv-lite');
 
@@ -373,9 +374,9 @@ async function fetchAndCacheInBackground(event, params) {
             invoiceCache.upsertInvoices(accountNip, subjectType, invoices);
             totalFetchedInRun += invoices.length;
 
-            const isSales = subjectType === 'Sales';
+            const isSales = subjectType === 'Subject1' || subjectType === 'Sales';
 
-            const mappedInvoices = invoices.map(inv => {
+            let mappedInvoices = invoices.map(inv => {
                 const contractorName = isSales
                     ? (inv.subjectTo?.issuedToName || inv.seller?.name)
                     : (inv.subjectBy?.issuedByName || inv.seller?.name);
@@ -400,6 +401,18 @@ async function fetchAndCacheInBackground(event, params) {
                     hasThirdParty: Array.isArray(inv.thirdSubjects) && inv.thirdSubjects.length > 0
                 };
             });
+
+            const shouldEnrichFromXml = isSales && mappedInvoices
+                .slice(0, 100)
+                .some(inv => normalizeNip(inv.sellerNip) === accountNip);
+
+            if (shouldEnrichFromXml) {
+                mappedInvoices = await enrichSalesInvoiceContractorsFromXml(mappedInvoices, {
+                    accessToken,
+                    accountNip,
+                    subjectType
+                });
+            }
 
             sendToRenderer(event, 'invoices-background-chunk', { newInvoices: mappedInvoices });
         }
@@ -706,6 +719,112 @@ async function fetchInvoiceMetadataPage({ accessToken, requestData, pageOffset =
     return response.data;
 }
 
+async function fetchInvoiceXmlString(accessToken, ksefNumber) {
+    const response = await axios.get(`${BASE_URL}/invoices/ksef/${ksefNumber}`, {
+        headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Accept': 'application/xml'
+        }
+    });
+
+    return response.data;
+}
+
+function asArray(value) {
+    if (value == null) return [];
+    return Array.isArray(value) ? value : [value];
+}
+
+function xmlText(value) {
+    if (value == null) return '';
+    if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+    if (typeof value === 'object' && value._ != null) return String(value._).trim();
+    return '';
+}
+
+function findXmlNodeByName(node, name) {
+    if (!node || typeof node !== 'object') return null;
+
+    if (Object.prototype.hasOwnProperty.call(node, name)) {
+        return asArray(node[name])[0] || null;
+    }
+
+    for (const value of Object.values(node)) {
+        for (const child of asArray(value)) {
+            const found = findXmlNodeByName(child, name);
+            if (found) return found;
+        }
+    }
+
+    return null;
+}
+
+function getXmlField(node, name) {
+    if (!node || typeof node !== 'object') return '';
+    return xmlText(asArray(node[name])[0]);
+}
+
+async function extractBuyerFromInvoiceXml(xmlString) {
+    const xml = await parseStringPromise(String(xmlString || ''), {
+        explicitArray: false,
+        trim: true,
+        tagNameProcessors: [processors.stripPrefix]
+    });
+
+    const buyer = findXmlNodeByName(xml, 'Podmiot2');
+    const identity = findXmlNodeByName(buyer, 'DaneIdentyfikacyjne') || buyer;
+    if (!identity) return null;
+
+    const firstName = getXmlField(identity, 'ImiePierwsze');
+    const lastName = getXmlField(identity, 'Nazwisko');
+    const name = getXmlField(identity, 'Nazwa') || [firstName, lastName].filter(Boolean).join(' ');
+
+    const nip = getXmlField(identity, 'NIP')
+        || [getXmlField(identity, 'KodUE'), getXmlField(identity, 'NrVatUE')].filter(Boolean).join('')
+        || [getXmlField(identity, 'KodKraju'), getXmlField(identity, 'NrID')].filter(Boolean).join(' ')
+        || '';
+
+    if (!name) return null;
+
+    return {
+        name,
+        nip: String(nip || '').replace(/\s+/g, ' ').trim()
+    };
+}
+
+async function enrichSalesInvoiceContractorsFromXml(invoiceList, { accessToken, accountNip, subjectType }) {
+    if (subjectType !== 'Subject1' || !Array.isArray(invoiceList) || invoiceList.length === 0) {
+        return invoiceList;
+    }
+
+    const enriched = [...invoiceList];
+    const limit = Math.min(enriched.length, 100);
+
+    for (let i = 0; i < limit; i++) {
+        const invoice = enriched[i];
+        const ksefNumber = invoice?.ksefReferenceNumber;
+        if (!ksefNumber || ksefNumber === '-') continue;
+
+        try {
+            const xmlString = await fetchInvoiceXmlString(accessToken, ksefNumber);
+            const buyer = await extractBuyerFromInvoiceXml(xmlString);
+            if (!buyer?.name) continue;
+
+            enriched[i] = {
+                ...invoice,
+                sellerName: buyer.name,
+                sellerNip: buyer.nip || '---'
+            };
+
+            invoiceCache.updateContractor(accountNip, subjectType, ksefNumber, buyer.name, buyer.nip);
+        } catch (error) {
+            console.warn(`Nie udało się uzupełnić nabywcy z XML dla ${ksefNumber}:`, error.message);
+        }
+    }
+
+    return enriched;
+}
+
 function getDiffInDays(dateFrom, dateTo) {
     const start = new Date(`${dateFrom}T00:00:00.000Z`);
     const end = new Date(`${dateTo}T23:59:59.999Z`);
@@ -900,7 +1019,7 @@ ipcMain.handle('query-invoices', async (event, filters) => {
         }
 
         // 2. Najpierw wyciągamy co się da z LOKALNEJ bazy
-        const localResults = invoiceCache.searchInvoices({
+        let localResults = invoiceCache.searchInvoices({
             accountNip,
             subjectType: ksefSubject,
             dateFromIso: fromIso,
@@ -914,6 +1033,19 @@ ipcMain.handle('query-invoices', async (event, filters) => {
             invoiceType: mapUiInvoiceTypeToKsef(invoiceType),
             onlyThirdParty
         });
+
+        const shouldEnrichLocalFromXml = ksefSubject === 'Subject1' && localResults
+            .slice(0, 100)
+            .some(inv => normalizeNip(inv.sellerNip) === accountNip);
+
+        if (shouldEnrichLocalFromXml) {
+            accessToken = accessToken || await getValidAccessToken();
+            localResults = await enrichSalesInvoiceContractorsFromXml(localResults, {
+                accessToken,
+                accountNip,
+                subjectType: ksefSubject
+            });
+        }
 
         // 3. Sprawdzamy czy zakres jest pełny
         const rangeCovered = invoiceCache.isRangeCovered(
