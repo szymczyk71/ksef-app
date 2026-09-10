@@ -534,6 +534,37 @@ ipcMain.on('print-to-pdf', async (event, data) => {
     }
 });
 
+ipcMain.handle('print-ksef-html', async (event, data) => {
+    let printWindow = new BrowserWindow({
+        show: false,
+        webPreferences: { nodeIntegration: false }
+    });
+
+    try {
+        await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(data.html)}`);
+
+        return await new Promise((resolve) => {
+            printWindow.webContents.print({
+                silent: false,
+                printBackground: true,
+                pageSize: 'A4'
+            }, (success, failureReason) => {
+                resolve({
+                    success,
+                    error: success ? null : failureReason || 'Nie udało się wydrukować faktury.'
+                });
+            });
+        });
+    } catch (error) {
+        console.error('Błąd podczas drukowania faktury:', error);
+        return { success: false, error: error.message };
+    } finally {
+        if (printWindow && !printWindow.isDestroyed()) {
+            printWindow.close();
+        }
+    }
+});
+
 ipcMain.handle('save-ksef-data', (event, accountsList, activeIndex = 0) => {
     try {
         let config = fs.existsSync(configPath)

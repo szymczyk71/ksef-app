@@ -113,6 +113,8 @@ window.previewKsefHtml = async (
         if (modal && frame) {
             modal.classList.remove('hidden');
             frame.srcdoc = htmlString;
+            window.currentInvoicePreviewHtml = htmlString;
+            window.currentInvoicePreviewKsefNumber = ksefNumber;
             return;
         }
 
@@ -136,6 +138,28 @@ window.closeInvoicePreview = () => {
 
     if (modal) modal.classList.add('hidden');
     if (frame) frame.srcdoc = '';
+    window.currentInvoicePreviewHtml = '';
+    window.currentInvoicePreviewKsefNumber = '';
+};
+
+window.printInvoicePreview = async () => {
+    const frame = document.getElementById('invoice-preview-frame');
+    const htmlString = window.currentInvoicePreviewHtml || frame?.srcdoc;
+
+    if (!htmlString) {
+        alert('Nie udaĹ‚o siÄ™ otworzyÄ‡ okna drukowania faktury.');
+        return;
+    }
+
+    try {
+        const result = await window.api.printKsefHtml(htmlString);
+        if (result && result.success === false && result.error) {
+            console.error('Error printing invoice:', result.error);
+        }
+    } catch (error) {
+        console.error('Error printing invoice:', error);
+        alert('Nie udaĹ‚o siÄ™ otworzyÄ‡ okna drukowania faktury.');
+    }
 };
 
 async function buildKsefInvoiceQr(xmlString) {
