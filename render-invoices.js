@@ -46,7 +46,19 @@ function splitIntoLines(text, maxLen = 35, maxLines = 4) {
     return lines.slice(0, maxLines);
 }
 
-window.renderInvoices = async (invoices) => {
+const invoiceHtmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const invoiceDateFormatter = new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', dateStyle: 'short' });
+
+function escapeInvoiceHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => invoiceHtmlEntities[character]);
+}
+
+function formatInvoiceDay(value) {
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) ? invoiceDateFormatter.format(timestamp) : '-';
+}
+
+window.renderInvoices = async (invoices, isCurrent = () => true) => {
     const container = document.getElementById('results-container');
 
     if (invoices && invoices.length > 0) {
@@ -60,14 +72,14 @@ window.renderInvoices = async (invoices) => {
 
     // --- POBIERANIE HISTORII PLI ---
     const exportedRes = await window.api.getExportedPli();
-    const exportedPliList = exportedRes.success ? exportedRes.exported : [];
+    if (!isCurrent()) return;
+    const exportedPliList = new Set(exportedRes.success ? exportedRes.exported : []);
 
     // --- PASEK AKCJI MASOWYCH Z MIEJSCEM NA STATUS ---
     let html = `
         <div class="w-full bg-slate-50 border border-slate-200 rounded-t-lg p-3 flex justify-between items-center mb-0">
             <div class="flex items-center gap-3">
                 <span class="text-xs font-bold text-slate-600">Znaleziono: ${invoices.length} faktur(y)</span>
-                <span id="sync-status" class="text-xs font-medium transition-colors duration-300"></span>
             </div>
             
             <div id="bulk-actions" class="hidden flex gap-2">
@@ -103,51 +115,52 @@ window.renderInvoices = async (invoices) => {
             <tbody class="divide-y divide-slate-100">`;
 
     invoices.forEach(inv => {
-        const isExported = exportedPliList.includes(inv.ksefReferenceNumber);
+        const isExported = exportedPliList.has(inv.ksefReferenceNumber);
         const pliBadge = isExported
             ? `<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider whitespace-nowrap">W PLI</span>`
             : '';
 
         // Bezpieczne formatowanie kwoty (zawsze 2 miejsca po przecinku)
-        const formattedGross = !isNaN(inv.gross) ? Number(inv.gross).toFixed(2) : inv.gross;
+        const formattedGross = Number(inv.gross).toFixed(2);
+        const ksefNumber = escapeInvoiceHtml(inv.ksefReferenceNumber);
 
         html += `
         <tr class="hover:bg-slate-50/50 transition-colors">
             <td class="p-4 text-center align-top">
-                <input type="checkbox" value="${inv.ksefReferenceNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
+                <input type="checkbox" value="${ksefNumber}" class="row-cb w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer">
             </td>
 
             <td class="p-4 align-top min-w-[220px]">
                 <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
-                    ${inv.invoiceNumber} ${pliBadge}
+                    ${escapeInvoiceHtml(inv.invoiceNumber)} ${pliBadge}
                 </div>
-                <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${inv.ksefReferenceNumber}</div>
+                <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${ksefNumber}</div>
             </td>
 
             <td class="p-4 align-top whitespace-nowrap">
                 <div class="text-slate-800 font-medium text-sm">
-                    Wyst.: ${(inv.issueDate || "-").split("T")[0]}
+                    Wyst.: ${escapeInvoiceHtml((inv.issueDate || "-").split("T")[0])}
                 </div>
                 <div class="text-slate-800 font-medium text-sm mt-0.5">
-                    KSeF: ${(inv.invoicingDate || "-").split("T")[0]}
+                    KSeF: ${escapeInvoiceHtml(formatInvoiceDay(inv.invoicingDate))}
                 </div>
-                <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${inv.type}</span>
+                <span class="inline-block bg-slate-100 text-slate-500 text-[9px] font-bold px-1.5 py-0.5 rounded mt-1 border border-slate-200 uppercase">${escapeInvoiceHtml(inv.type)}</span>
             </td>
 
             <td class="p-4 align-top min-w-[240px]">
-                <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1 break-words">${inv.sellerName}</div>
-                <div class="text-slate-500 text-[10px]">NIP: ${inv.sellerNip || '---'}</div>
+                <div class="text-slate-900 font-bold text-sm uppercase leading-tight mb-1 break-words">${escapeInvoiceHtml(inv.sellerName)}</div>
+                <div class="text-slate-500 text-[10px]">NIP: ${escapeInvoiceHtml(inv.sellerNip || '---')}</div>
             </td>
 
             <td class="p-4 text-right align-top whitespace-nowrap">
-                <div class="text-green-600 font-black text-sm">${formattedGross} PLN</div>
+                <div class="text-green-600 font-black text-sm">${formattedGross} ${escapeInvoiceHtml(inv.currency || "")}</div>
             </td>
 
             <td class="p-4 text-center align-top">
                 <div class="flex justify-center items-center gap-2">
                 <button
                     data-action="preview-invoice"
-                    data-ksef="${inv.ksefReferenceNumber}"
+                    data-ksef="${ksefNumber}"
                     title="Podgląd"
                     class="w-9 h-9 inline-flex items-center justify-center border border-blue-200 text-blue-600 hover:bg-blue-50 rounded font-bold transition-all shadow-sm shrink-0"
                 >
@@ -159,7 +172,7 @@ window.renderInvoices = async (invoices) => {
 
                 <button
                     data-action="download-pdf"
-                    data-ksef="${inv.ksefReferenceNumber}"
+                    data-ksef="${ksefNumber}"
                     class="w-9 h-9 inline-flex items-center justify-center border border-red-200 text-red-500 hover:bg-red-50 rounded font-bold text-[10px] uppercase transition-all shadow-sm shrink-0"
                 >PDF</button>
                 </div>

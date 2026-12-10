@@ -64,11 +64,11 @@
         <h3 class="text-white text-sm mb-1">Wybierz zakres dat</h3>
         <div class="space-y-4">
             <div>
-                <label class="text-[10px] font-bold text-slate-400 uppercase">Data wpłynięcia do ksef od (Max 31 dni)</label>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Data przyjęcia w KSeF od</label>
                 <input type="date" id="date-from" class="input-dark w-full p-2 rounded mt-1 text-sm">
             </div>
             <div>
-                <label class="text-[10px] font-bold text-slate-400 uppercase">Data wpłynięcia do ksef do</label>
+                <label class="text-[10px] font-bold text-slate-400 uppercase">Data przyjęcia w KSeF do</label>
                 <input type="date" id="date-to" class="input-dark w-full p-2 rounded mt-1 text-sm text-white">
             </div>
             <hr class="border-slate-700 my-4">
@@ -117,12 +117,12 @@
 
             <div class="flex gap-2">
                 <div class="flex-1">
-                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Kwota od (PLN)</label>
-                    <input type="number" id="filter-amount-from" value="0" class="input-dark w-full p-2 rounded text-sm">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Brutto od</label>
+                    <input type="number" id="filter-amount-from" step="0.01" class="input-dark w-full p-2 rounded text-sm">
                 </div>
                 <div class="flex-1">
-                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Kwota do (PLN)</label>
-                    <input type="number" id="filter-amount-to" value="99999" class="input-dark w-full p-2 rounded text-sm">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Brutto do</label>
+                    <input type="number" id="filter-amount-to" step="0.01" class="input-dark w-full p-2 rounded text-sm">
                 </div>
             </div>
 
@@ -171,6 +171,7 @@
 
         <div class="flex-1 flex flex-col">
             <h2 class="text-slate-800 font-bold mb-4">Wyniki wyszukiwania</h2>
+            <p id="sync-status" class="text-xs font-medium text-slate-600" role="status"></p>
             <div id="results-container" class="flex-1 card border-dashed flex items-center justify-center p-20 text-center">
                 <p class="text-slate-400 text-sm">Brak faktur dla podanych filtrów. Zmień kryteria i kliknij Wyszukaj Faktury.</p>
             </div>
@@ -261,7 +262,7 @@
         </div>
 
         <div class="flex-1 bg-slate-100">
-            <iframe id="invoice-preview-frame" class="w-full h-full bg-white"></iframe>
+            <iframe id="invoice-preview-frame" sandbox="allow-popups" class="w-full h-full bg-white"></iframe>
         </div>
     </div>
 </div>

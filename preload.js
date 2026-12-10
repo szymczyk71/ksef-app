@@ -16,12 +16,7 @@ contextBridge.exposeInMainWorld('api', {
     getExportedPli: () => ipcRenderer.invoke('get-exported-pli'),
     markExportedPli: (numbers) => ipcRenderer.invoke('mark-exported-pli', numbers),
     clearInvoiceCache: () => ipcRenderer.invoke('clear-invoice-cache'),
-
-    onBackgroundChunk: (callback) => ipcRenderer.on('invoices-background-chunk', (_event, value) => callback(value)),
-    onBackgroundWarning: (callback) => ipcRenderer.on('invoices-background-warning', (_event, value) => callback(value)),
-    onBackgroundComplete: (callback) => ipcRenderer.on('invoices-background-complete', (_event, value) => callback(value)),
-    onBackgroundError: (callback) => ipcRenderer.on('invoices-background-error', (_event, value) => callback(value)),
-
-    onInvoiceSyncStatus: (callback) => ipcRenderer.on('invoice-sync-status', (_event, value) => callback(value)),
-    onInvoiceSyncRefreshNeeded: (callback) => ipcRenderer.on('invoice-sync-refresh-needed', (_event, value) => callback(value)),
+    onInvoiceSyncStatus: (callback) => {
+        ipcRenderer.on('invoice-sync-status', (_event, value) => callback(value));
+    }
 });

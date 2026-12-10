@@ -23,10 +23,10 @@ jobs:
           cache: npm
 
       - name: Instalacja paczek NPM
-        run: npm install
+        run: npm ci
 
-      - name: Rebuild natywnych modułów Electron
-        run: npm run rebuild
+      - name: Testy integracji KSeF i lokalnej bazy
+        run: npm test
 
       - name: Budowanie i Publikacja (.dmg)
         # Używamy Twojego skryptu publish:mac, który ma flagę "-p always"

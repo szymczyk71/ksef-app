@@ -199,6 +199,7 @@ window.clearInvoiceCache = async () => {
         }
 
         alert(`Wyczyszczono cache.\nUsunięte rekordy faktur: ${res.deletedInvoices}`);
+        return true;
     } catch (err) {
         alert('Błąd czyszczenia cache: ' + err.message);
     }
@@ -213,6 +214,16 @@ window.addEventListener('DOMContentLoaded', async () => {
     const displayNip = document.getElementById('display-nip');
     const displayCompanyName = document.getElementById('display-company-name');
     const searchBtn = document.getElementById('search-btn');
+    const syncStatus = document.getElementById('sync-status');
+    let searchSequence = 0;
+    let activeSearchId = null;
+
+    function resetSearchResults() {
+        activeSearchId = null;
+        if (searchBtn) searchBtn.disabled = false;
+        document.getElementById('results-container').replaceChildren();
+        syncStatus.textContent = '';
+    }
 
     const settingsBtn = document.getElementById('settings-btn');
     const openSettingsHeaderBtn = document.getElementById('open-settings-header');
@@ -240,9 +251,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     accountSelector?.addEventListener('change', window.switchAccount);
     addAccountBtn?.addEventListener('click', window.addNewAccount);
     deleteAccountBtn?.addEventListener('click', window.deleteCurrentAccount);
-    clearCacheBtn?.addEventListener('click', window.clearInvoiceCache);
+    clearCacheBtn?.addEventListener('click', async () => {
+        if (await window.clearInvoiceCache()) resetSearchResults();
+    });
     closeSettingsBtn?.addEventListener('click', window.closeSettings);
-
+                resetSearchResults();
     if (typeof window.closeInvoicePreview === 'function') {
         closeInvoicePreviewBtn?.addEventListener('click', window.closeInvoicePreview);
     }
@@ -356,209 +369,78 @@ window.addEventListener('DOMContentLoaded', async () => {
 
     // --- 4. Pełne Wyszukiwanie ---
     // Zmienna trzymająca obecne wyniki wyszukiwania
-    function updateSyncStatus(text = "", type = "idle") {
-        const syncStatus = document.getElementById('sync-status');
-        if (!syncStatus) return;
-
-        syncStatus.innerText = text;
-
-        if (!text) {
-            syncStatus.className = "text-xs font-medium transition-colors duration-300";
-            return;
-        }
-
-        if (type === "running") {
-            syncStatus.className = "text-xs font-medium transition-colors duration-300 text-blue-500 animate-pulse ml-2";
-        } else if (type === "waiting") {
-            syncStatus.className = "text-xs font-medium transition-colors duration-300 text-amber-600 animate-pulse ml-2";
-        } else if (type === "success") {
-            syncStatus.className = "text-xs font-medium transition-colors duration-300 text-green-600 ml-2";
-        } else if (type === "error") {
-            syncStatus.className = "text-xs font-medium transition-colors duration-300 text-red-600 ml-2";
-        } else {
-            syncStatus.className = "text-xs font-medium transition-colors duration-300";
-        }
+    function updateSyncStatus(message, isError = false) {
+        syncStatus.textContent = message;
+        syncStatus.classList.toggle('text-red-600', isError);
+        syncStatus.classList.toggle('text-slate-600', !isError);
     }
-    let currentInvoices = [];
 
     if (searchBtn) {
         searchBtn.onclick = async () => {
-            let dateFrom = document.getElementById('date-from').value;
-            let dateTo = document.getElementById('date-to').value;
-            const subjectType = document.getElementById('subject-select').value;
-
-            if (!dateFrom || !dateTo) {
-                const today = new Date().toISOString().split('T')[0];
-                dateFrom = today;
-                dateTo = today;
-                document.getElementById('date-from').value = dateFrom;
-                document.getElementById('date-to').value = dateTo;
+            if (activeSearchId !== null) return;
+            const fromInput = document.getElementById('date-from');
+            const toInput = document.getElementById('date-to');
+            if (!fromInput.value && !toInput.value) {
+                const today = new Intl.DateTimeFormat('sv-SE', {
+                    timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
+                }).format(new Date());
+                fromInput.value = toInput.value = today;
+            } else if (!fromInput.value || !toInput.value) {
+                updateSyncStatus('Podaj obie daty zakresu.', true);
+                return;
             }
 
-            const filters = {
-                dateFrom,
-                dateTo,
-                subjectType,
-                ksefNumber: document.getElementById('filter-ksef-id')?.value?.trim() || "",
-                invoiceNumber: document.getElementById('filter-invoice-num')?.value?.trim() || "",
-                contractorName: document.getElementById('seller-search')?.value?.trim() || "",
-                contractorNip: document.getElementById('filter-nip')?.value?.trim() || "",
-                invoiceType: document.getElementById('filter-type')?.value || "all",
-                amountFrom: parseFloat(document.getElementById('filter-amount-from')?.value) || 0,
-                amountTo: parseFloat(document.getElementById('filter-amount-to')?.value) || 9999999,
-                onlyThirdParty: document.getElementById('filter-third-party')?.checked || false
-            };
+            const fromAmount = document.getElementById('filter-amount-from');
+            const toAmount = document.getElementById('filter-amount-to');
+            if (fromAmount.validity.badInput || toAmount.validity.badInput ||
+                fromAmount.valueAsNumber > toAmount.valueAsNumber) {
+                updateSyncStatus('Podaj poprawny zakres kwot brutto.', true);
+                return;
+            }
 
-            currentInvoices = [];
-
-            const originalBtnText = searchBtn.innerText;
-            searchBtn.innerText = "Wyszukiwanie...";
+            const requestId = ++searchSequence;
+            activeSearchId = requestId;
             searchBtn.disabled = true;
-
+            updateSyncStatus('Pobieranie faktur z KSeF…');
             try {
-                const res = await window.api.queryInvoices(filters);
-
-                if (!res.success) {
-                    if (res.error && res.error.includes("401")) {
-                        alert("Twoja sesja KSeF wygasła, lub ministerstwo finanów ma wewnętrzne problemy. Sprawdź ważność tokenu KSeF.");
-                    } else {
-                        console.error("Błąd wyszukiwania API: ", res.error);
-                    }
-
-                    // Błąd? Przywracamy przycisk i przerywamy.
-                    searchBtn.innerText = originalBtnText;
-                    searchBtn.disabled = false;
+                const result = await api.queryInvoices({
+                    requestId,
+                    dateFrom: fromInput.value,
+                    dateTo: toInput.value,
+                    subjectType: document.getElementById('subject-select').value,
+                    ksefNumber: document.getElementById('filter-ksef-id').value.trim(),
+                    invoiceNumber: document.getElementById('filter-invoice-num').value.trim(),
+                    contractorName: document.getElementById('seller-search').value.trim(),
+                    contractorNip: document.getElementById('filter-nip').value.trim(),
+                    invoiceType: document.getElementById('filter-type').value,
+                    amountFrom: fromAmount.value === '' ? null : fromAmount.valueAsNumber,
+                    amountTo: toAmount.value === '' ? null : toAmount.valueAsNumber,
+                    onlyThirdParty: document.getElementById('filter-third-party').checked
+                });
+                if (activeSearchId !== requestId) return;
+                if (!result.success) {
+                    updateSyncStatus(result.error, true);
                     return;
                 }
-
-                // 2. Renderowanie tego, co już mamy
-                currentInvoices = res.invoiceList || [];
-                if (typeof window.renderInvoices === 'function') {
-                    await window.renderInvoices(currentInvoices);
+                await window.renderInvoices(result.invoiceList, () => activeSearchId === requestId);
+                if (activeSearchId !== requestId) return;
+                updateSyncStatus(result.syncError
+                    ? `Wyniki lokalne mogą być niepełne. ${result.syncError}`
+                    : 'Zsynchronizowano.', !!result.syncError);
+            } catch (error) {
+                if (activeSearchId === requestId) updateSyncStatus(error.message, true);
+            } finally {
+                if (activeSearchId === requestId) {
+                    activeSearchId = null;
+                    searchBtn.disabled = false;
                 }
-
-                // 3. OD RAZU odblokowujemy przycisk
-                searchBtn.innerText = originalBtnText;
-                searchBtn.disabled = false;
-
-                // 4. Logika paska postępu (w tle)
-                const syncStatus = document.getElementById('sync-status');
-
-                if (!res.isComplete) {
-                    if (currentInvoices.length > 0) {
-                        if (res.syncStatus === 'waiting_for_retry') {
-                            updateSyncStatus(`• ${res.message || "Oczekiwanie na kolejne faktury z KSeF..."}`, "waiting");
-                        } else {
-                            updateSyncStatus(`• ${res.message || "Szukam kolejnych w KSeF..."}`, "running");
-                        }
-                    } else {
-                        const container = document.getElementById('results-container');
-                        if (container) {
-                            container.innerHTML = `
-                <div class="flex flex-col items-center justify-center p-20 border-dashed text-center">
-                    <div class="w-8 h-8 border-4 border-slate-200 border-t-blue-500 rounded-full animate-spin mb-4"></div>
-                    <div class="text-blue-500 font-bold text-sm animate-pulse">
-                        ${res.message || "Pobieram faktury z KSeF. Za chwilę się tu pojawią..."}
-                    </div>
-                </div>
-            `;
-                        }
-                    }
-                } else {
-                    updateSyncStatus("• Zsynchronizowano", "success");
-                    setTimeout(() => updateSyncStatus(""), 3000);
-                }
-
-            } catch (err) {
-                console.error("Wystąpił błąd komunikacji: ", err.message);
-                // Krytyczny błąd? Przywracamy przycisk
-                searchBtn.innerText = originalBtnText;
-                searchBtn.disabled = false;
             }
         };
     }
 
-// --- 5. Nasłuchiwanie na eventy z tła (Streaming) ---
-    if (window.api) {
-        window.api.onBackgroundChunk((data) => {
-            const newInvoices = data.newInvoices || [];
-
-            // --- NAPRAWA DUPLIKATÓW ---
-            // Tworzymy mapę (słownik), żeby nadpisywać duplikaty po unikalnym numerze KSeF
-            const invoiceMap = new Map();
-
-            // 1. Najpierw wrzucamy to, co już mamy w tabeli
-            currentInvoices.forEach(inv => {
-                invoiceMap.set(inv.ksefReferenceNumber, inv);
-            });
-
-            // 2. Potem wrzucamy nowe z tła. Jeśli nowa faktura ma taki sam numer KSeF,
-            // to Mapa automatycznie ją złączy/zignoruje duplikat!
-            newInvoices.forEach(inv => {
-                invoiceMap.set(inv.ksefReferenceNumber, inv);
-            });
-
-            // 3. Zamieniamy Mapę z powrotem na zwykłą tablicę
-            currentInvoices = Array.from(invoiceMap.values());
-            // --------------------------
-
-            // Płynne doładowanie tabeli
-            if (typeof window.renderInvoices === 'function') {
-                window.renderInvoices(currentInvoices);
-            }
-        });
-
-        // Kiedy MF rzuca statusem 429 i każe czekać
-        window.api.onBackgroundWarning((data) => {
-            console.warn("[OSTRZEŻENIE]:", data.message);
-            updateSyncStatus(`• ${data.message || "KSeF chwilowo ogranicza zapytania..."}`, "waiting");
-        });
-
-        // Kiedy pobieranie dobiegnie końca
-        window.api.onBackgroundComplete((data) => {
-            if (searchBtn) {
-                searchBtn.disabled = false;
-            }
-
-            if (data.isTruncated) {
-                console.warn("[OSTRZEŻENIE] KSeF zgłosił isTruncated: true. Zakres dat mógł być zbyt duży dla API Ministerstwa.");
-            }
-        });
-
-        // Kiedy wystąpi krytyczny błąd w tle
-        window.api.onBackgroundError((data) => {
-            console.error("[TŁO BŁĄD KRYTYCZNY]: ", data.error);
-            updateSyncStatus(`• Błąd synchronizacji: ${data.error || "Nieznany błąd"}`, "error");
-
-            if (searchBtn) {
-                searchBtn.disabled = false;
-            }
-        });
-
-        window.api.onInvoiceSyncStatus((data) => {
-            if (!data) return;
-
-            if (data.status === 'running') {
-                updateSyncStatus(`• ${data.message || "Pobieranie faktur z KSeF..."}`, "running");
-            } else if (data.status === 'waiting_for_retry') {
-                const sec = Math.ceil((data.retryInMs || 0) / 1000);
-                updateSyncStatus(`• ${data.message || "Oczekiwanie na dalsze pobieranie..."} (${sec}s)`, "waiting");
-            } else if (data.status === 'completed') {
-                updateSyncStatus("• Zsynchronizowano", "success");
-                setTimeout(() => updateSyncStatus(""), 3000);
-            } else if (data.status === 'error') {
-                updateSyncStatus(`• Błąd synchronizacji: ${data.error || data.message || "Nieznany błąd"}`, "error");
-            }
-        });
-
-        window.api.onInvoiceSyncRefreshNeeded(() => {
-            if (typeof performSearch === 'function') {
-                performSearch();
-            } else if (searchBtn && typeof searchBtn.onclick === 'function') {
-                searchBtn.onclick();
-            }
-        });
-    }
+    api.onInvoiceSyncStatus(({ requestId, message }) => {
+        if (activeSearchId === requestId) updateSyncStatus(message);
+    });
 
     // --- 3. Wykrywanie braku internetu ---
     function handleConnection() {

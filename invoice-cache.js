@@ -1,6 +1,6 @@
 const Database = require('better-sqlite3');
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 function toUtcIso(value) {
     if (!value) return null;
@@ -36,7 +36,14 @@ class InvoiceCache {
 
         const currentVersion = Number(currentVersionRow?.value || 0);
 
-        if (currentVersion !== SCHEMA_VERSION) {
+        if (currentVersion === 2) {
+            // Wyniki z poprzednich wersji mogły obejmować tylko część zakresu.
+            this.db.transaction(() => {
+                this.db.exec('ALTER TABLE invoice_cache ADD COLUMN currency TEXT');
+                this.db.exec('DELETE FROM cache_windows; DELETE FROM sync_state');
+                this.db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
+            })();
+        } else if (currentVersion !== SCHEMA_VERSION) {
             this.rebuildSchema();
         } else {
             this.createTables();
@@ -75,6 +82,7 @@ class InvoiceCache {
                 seller_nip TEXT,
                 net_amount REAL NOT NULL DEFAULT 0,
                 gross_amount REAL NOT NULL DEFAULT 0,
+                currency TEXT,
                 invoice_type TEXT,
                 has_third_party INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL,
@@ -116,11 +124,11 @@ class InvoiceCache {
             INSERT INTO invoice_cache (
                 account_nip, subject_type, ksef_number, invoice_number, issue_date, 
                 invoicing_date, permanent_storage_date, seller_name, seller_nip, 
-                net_amount, gross_amount, invoice_type, has_third_party, updated_at
+                net_amount, gross_amount, currency, invoice_type, has_third_party, updated_at
             ) VALUES (
-                @account_nip, @subject_type, @ksef_number, @invoice_number, @issue_date, 
-                @invoicing_date, @permanent_storage_date, @seller_name, @seller_nip, 
-                @net_amount, @gross_amount, @invoice_type, @has_third_party, @updated_at
+                @account_nip, @subject_type, @ksef_number, @invoice_number, @issue_date,
+                @invoicing_date, @permanent_storage_date, @seller_name, @seller_nip,
+                @net_amount, @gross_amount, @currency, @invoice_type, @has_third_party, @updated_at
             )
             ON CONFLICT(account_nip, subject_type, ksef_number) DO UPDATE SET
                 invoice_number = excluded.invoice_number,
@@ -132,7 +140,8 @@ class InvoiceCache {
                 net_amount = excluded.net_amount,
                 gross_amount = excluded.gross_amount,
                 invoice_type = excluded.invoice_type,
-                has_third_party = excluded.has_third_party,
+                currency = excluded.currency,
+                invoice_type = excluded.invoice_type,
                 updated_at = excluded.updated_at
         `);
 
@@ -149,8 +158,9 @@ class InvoiceCache {
         this.insertWindowStmt = this.db.prepare(`INSERT INTO cache_windows (account_nip, subject_type, date_type, from_iso, to_iso, complete, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
 
         this.isRangeCoveredStmt = this.db.prepare(`
-            SELECT 1 FROM cache_windows 
-            WHERE account_nip = ? AND subject_type = ? AND date_type = ? AND complete = 1 AND from_iso <= ? AND to_iso >= ? 
+            SELECT 1 FROM cache_windows
+            WHERE account_nip = ? AND subject_type = ? AND date_type = ? AND complete = 1
+              AND from_iso <= ? AND to_iso >= ? AND synced_at >= MIN(to_iso, ?)
             LIMIT 1
         `);
 
@@ -162,7 +172,7 @@ class InvoiceCache {
         this.deleteAllSyncStmt = this.db.prepare(`DELETE FROM sync_state`);
 
         this.deleteOldInvoicesStmt = this.db.prepare(`DELETE FROM invoice_cache WHERE (invoicing_date IS NOT NULL AND invoicing_date < ?) OR (invoicing_date IS NULL AND updated_at < ?)`);
-        this.deleteOldWindowsStmt = this.db.prepare(`DELETE FROM cache_windows WHERE to_iso < ?`);
+        this.deleteOldWindowsStmt = this.db.prepare(`DELETE FROM cache_windows WHERE from_iso < ?`);
 
         this.upsertTx = this.db.transaction((rows) => {
             for (const row of rows) this.upsertInvoiceStmt.run(row);
@@ -182,21 +192,15 @@ class InvoiceCache {
         });
     }
 
-    // --- CZYSZCZENIE 1: Zrozumienie danych bezpośrednio z KSeF ---
     normalizeMetadata(accountNip, subjectType, item) {
-        const isSales = subjectType === 'Sales'; // lub inny status, który wysyłasz
-
-        // Elastyczne wyciąganie nazwy (obsługuje surowy KSeF oraz ew. zmapowane już dane)
-        const contractorName = isSales
-            ? (item.subjectTo?.issuedToName || item.seller?.name)
-            : (item.subjectBy?.issuedByName || item.seller?.name);
-
+        const isSales = subjectType === 'Subject1';
+        const buyerIdentifier = item.buyer?.identifier;
+        const contractorName = isSales ? item.buyer?.name : item.seller?.name;
         const contractorNip = isSales
-            ? (item.subjectTo?.issuedToTaxNumber || item.seller?.nip)
-            : (item.subjectBy?.issuedByTaxNumber || item.seller?.nip);
-
-        const net = item.net || item.netAmount || 0;
-        const gross = item.gross || item.grossAmount || (normalizeMoney(net) + normalizeMoney(item.vat)) || 0;
+            ? (buyerIdentifier?.type === 'Nip' ? buyerIdentifier.value : null)
+            : item.seller?.nip;
+        const net = item.netAmount ?? item.net ?? 0;
+        const gross = item.grossAmount ?? item.gross ?? (normalizeMoney(net) + normalizeMoney(item.vatAmount ?? item.vat));
 
         return {
             account_nip: accountNip,
@@ -210,6 +214,7 @@ class InvoiceCache {
             seller_nip: contractorNip || null,
             net_amount: normalizeMoney(net),
             gross_amount: normalizeMoney(gross),
+            currency: item.currency || null,
             invoice_type: item.invoiceType || null,
             has_third_party: Array.isArray(item.thirdSubjects) && item.thirdSubjects.length > 0 ? 1 : 0,
             updated_at: new Date().toISOString()
@@ -243,21 +248,20 @@ class InvoiceCache {
         });
     }
 
-    markRangeCovered(accountNip, subjectType, dateType, fromIso, toIso) {
-        this.insertWindowStmt.run(accountNip, subjectType, dateType, fromIso, toIso, 1, new Date().toISOString());
+    markRangeCovered(accountNip, subjectType, dateType, fromIso, toIso, startedAt) {
+        this.insertWindowStmt.run(accountNip, subjectType, dateType, fromIso, toIso, 1, startedAt);
     }
 
-    isRangeCovered(accountNip, subjectType, dateType, fromIso, toIso) {
-        return !!this.isRangeCoveredStmt.get(accountNip, subjectType, dateType, fromIso, toIso);
+    isRangeCovered(accountNip, subjectType, dateType, fromIso, toIso, freshSince) {
+        return !!this.isRangeCoveredStmt.get(accountNip, subjectType, dateType, fromIso, toIso, freshSince);
     }
 
-    // --- Ta funkcja jest idealna. Zwraca dokładnie to, czego oczekuje Twój index.html ---
     searchInvoices({ accountNip, subjectType, dateFromIso, dateToIso, contractorName, contractorNip, ksefNumber, invoiceNumber, amountFrom, amountTo, invoiceType, onlyThirdParty }) {
         const where = ['account_nip = @accountNip', 'subject_type = @subjectType'];
         const params = { accountNip, subjectType };
 
         if (dateFromIso) { where.push('invoicing_date >= @dateFromIso'); params.dateFromIso = dateFromIso; }
-        if (dateToIso) { where.push('invoicing_date <= @dateToIso'); params.dateToIso = dateToIso; }
+        if (dateToIso) { where.push('invoicing_date < @dateToIso'); params.dateToIso = dateToIso; }
         if (ksefNumber) { where.push('ksef_number LIKE @ksefLike'); params.ksefLike = `%${ksefNumber.trim()}%`; }
         if (invoiceNumber) { where.push('invoice_number LIKE @invoiceNumberLike'); params.invoiceNumberLike = `%${invoiceNumber.trim()}%`; }
 
@@ -282,11 +286,10 @@ class InvoiceCache {
 
         const sql = `
             SELECT ksef_number, invoice_number, issue_date, invoicing_date, net_amount, 
-                   gross_amount, seller_name, seller_nip, invoice_type, has_third_party
+                   gross_amount, currency, seller_name, seller_nip, invoice_type, has_third_party
             FROM invoice_cache
             WHERE ${where.join(' AND ')}
             ORDER BY invoicing_date DESC, ksef_number DESC
-            LIMIT 5000
         `;
 
         const rows = this.db.prepare(sql).all(params);
@@ -297,6 +300,7 @@ class InvoiceCache {
             invoicingDate: row.invoicing_date || '-',
             net: normalizeMoney(row.net_amount),
             gross: normalizeMoney(row.gross_amount),
+            currency: row.currency,
             sellerName: row.seller_name || 'Nieznany',
             sellerNip: row.seller_nip || '---',
             invoiceNumber: row.invoice_number || '-',
