@@ -86,6 +86,27 @@ function formatInvoiceDay(value) {
     return Number.isFinite(timestamp) ? invoiceDateFormatter.format(timestamp) : '-';
 }
 
+function renderPliBadges(container, { exportedPli, manualTransfers }) {
+    const exportedNumbers = new Set(exportedPli);
+    for (const badge of container.querySelectorAll('[data-pli-status]')) {
+        const ksefNumber = badge.dataset.pliStatus;
+        const exported = exportedNumbers.has(ksefNumber);
+        const reason = Object.hasOwn(manualTransfers, ksefNumber) ? manualTransfers[ksefNumber] : '';
+        const colors = exported ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-red-100 text-red-600 border-red-200';
+        badge.className = `${colors} border text-[9px] font-bold px-1.5 py-0.5 rounded tracking-wider whitespace-nowrap`;
+        badge.textContent = exported ? 'W PLI' : (reason ? 'Wymaga ręcznego przelewu' : '');
+        badge.title = exported ? '' : reason;
+        badge.hidden = !badge.textContent;
+    }
+}
+
+function clearInvoiceSelection() {
+    const selectAll = document.getElementById('select-all-cb');
+    if (selectAll) selectAll.checked = false;
+    document.querySelectorAll('.row-cb').forEach(checkbox => { checkbox.checked = false; });
+    document.getElementById('bulk-actions')?.classList.add('hidden');
+}
+
 window.renderInvoices = async (invoices, isCurrent = () => true) => {
     const container = document.getElementById('results-container');
 
@@ -99,9 +120,8 @@ window.renderInvoices = async (invoices, isCurrent = () => true) => {
     }
 
     // --- POBIERANIE HISTORII PLI ---
-    const exportedRes = await window.api.getExportedPli();
+    const pliHistory = await window.api.getPliHistory();
     if (!isCurrent()) return;
-    const exportedPliList = new Set(exportedRes.success ? exportedRes.exported : []);
 
     // --- PASEK AKCJI MASOWYCH Z MIEJSCEM NA STATUS ---
     let html = `
@@ -143,11 +163,6 @@ window.renderInvoices = async (invoices, isCurrent = () => true) => {
             <tbody class="divide-y divide-slate-100">`;
 
     invoices.forEach(inv => {
-        const isExported = exportedPliList.has(inv.ksefReferenceNumber);
-        const pliBadge = isExported
-            ? `<span class="bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider whitespace-nowrap">W PLI</span>`
-            : '';
-
         // Bezpieczne formatowanie kwoty (zawsze 2 miejsca po przecinku)
         const formattedGross = Number(inv.gross).toFixed(2);
         const ksefNumber = escapeInvoiceHtml(inv.ksefReferenceNumber);
@@ -160,7 +175,7 @@ window.renderInvoices = async (invoices, isCurrent = () => true) => {
 
             <td class="p-4 align-top min-w-[220px]">
                 <div class="text-blue-600 font-bold text-sm mb-1 flex items-center flex-wrap gap-2">
-                    ${escapeInvoiceHtml(inv.invoiceNumber)} ${pliBadge}
+                    ${escapeInvoiceHtml(inv.invoiceNumber)} <span data-pli-status="${ksefNumber}" hidden></span>
                 </div>
                 <div class="text-slate-400 font-mono text-[9px] leading-tight break-all">${ksefNumber}</div>
             </td>
@@ -210,6 +225,7 @@ window.renderInvoices = async (invoices, isCurrent = () => true) => {
 
     html += `</tbody></table></div>`;
     container.innerHTML = html;
+    if (pliHistory.success) renderPliBadges(container, pliHistory);
 
     const bulkXmlBtn = document.getElementById('bulk-xml-btn');
     const bulkPdfBtn = document.getElementById('bulk-pdf-btn');
@@ -388,13 +404,7 @@ window.downloadSelectedPdf = async () => {
         btn.disabled = false;
     }
 
-    const selectAllCb = document.getElementById('select-all-cb');
-    if (selectAllCb) selectAllCb.checked = false;
-
-    document.querySelectorAll('.row-cb').forEach(cb => cb.checked = false);
-
-    const bulkActions = document.getElementById('bulk-actions');
-    if (bulkActions) bulkActions.classList.add('hidden');
+    clearInvoiceSelection();
 };
 
 window.downloadSelectedPli = async () => {
@@ -409,7 +419,8 @@ window.downloadSelectedPli = async () => {
 
     const activeAcc = configData.accounts[configData.activeAccountIndex || 0];
 
-    if (!activeAcc.bankAccount) {
+    const rachNadawcyClean = String(activeAcc?.bankAccount || '').replace(/\D/g, '');
+    if (rachNadawcyClean.length < 10) {
         alert("Brak numeru konta nadawcy! Przejdź do Ustawień i wpisz swój numer konta przed wygenerowaniem paczki PLI.");
         return;
     }
@@ -420,8 +431,8 @@ window.downloadSelectedPli = async () => {
     btn.disabled = true;
 
     let pliContent = "";
-    let skippedCount = 0;
-    let exportedKsefNumbers = [];
+    const skipped = [];
+    const prepared = [];
     const truncatedBeneficiaries = [];
 
     const today = new Date();
@@ -431,10 +442,17 @@ window.downloadSelectedPli = async () => {
         for (const ksef of selectedKsefNumbers) {
             try {
                 const res = await window.api.getInvoiceXml(ksef);
-                if (!res.success) continue;
+                if (!res.success) {
+                    skipped.push({ ksefNumber: ksef, reason: 'Nie udało się pobrać faktury z KSeF.' });
+                    continue;
+                }
 
                 const parser = new DOMParser();
                 const xml = parser.parseFromString(res.xmlString, "text/xml");
+                if (xml.querySelector('parsererror')) {
+                    skipped.push({ ksefNumber: ksef, reason: 'Nie udało się odczytać XML faktury.' });
+                    continue;
+                }
 
                 const findVal = (name) => {
                     const els = xml.getElementsByTagName("*");
@@ -451,13 +469,13 @@ window.downloadSelectedPli = async () => {
                 const rachunekOdbiorcy = findVal('NrRB');
 
                 if (!rachunekOdbiorcy) {
-                    skippedCount++;
+                    skipped.push({ ksefNumber: ksef, reason: 'Brak rachunku odbiorcy na fakturze.' });
                     continue;
                 }
 
                 const kwotaGrosze = Math.round(parseFloat(kwotaBruttoZl) * 100);
                 if (!Number.isFinite(kwotaGrosze)) {
-                    skippedCount++;
+                    skipped.push({ ksefNumber: ksef, reason: 'Nie udało się odczytać kwoty brutto.' });
                     continue;
                 }
 
@@ -467,11 +485,10 @@ window.downloadSelectedPli = async () => {
                 const kod = findVal('KodPocztowy');
                 const miasto = findVal('Miejscowosc');
 
-                const rachNadawcyClean = String(activeAcc.bankAccount || "").replace(/\D/g, '');
                 const rachOdbiorcyClean = String(rachunekOdbiorcy || "").replace(/\D/g, '');
 
-                if (rachNadawcyClean.length < 10 || rachOdbiorcyClean.length < 10) {
-                    skippedCount++;
+                if (rachOdbiorcyClean.length < 10) {
+                    skipped.push({ ksefNumber: ksef, reason: 'Nieprawidłowy rachunek odbiorcy.' });
                     continue;
                 }
 
@@ -519,51 +536,60 @@ window.downloadSelectedPli = async () => {
                     `,${sorterOdbiorcy},${poleTytulu},"","","51","",""\n`;
 
                 pliContent += line;
-                exportedKsefNumbers.push(ksef);
+                prepared.push(ksef);
             } catch (error) {
                 console.error(`Błąd tworzenia PLI dla ${ksef}:`, error);
+                skipped.push({ ksefNumber: ksef, reason: 'Błąd przygotowania faktury do paczki PLI.' });
             }
         }
 
-        if (pliContent === "") {
-            alert("Żadna z wybranych faktur nie zawierała numeru konta bankowego w systemie KSeF. Plik nie został utworzony.");
-            return;
+        let saveResult = null;
+        if (prepared.length > 0) {
+            try {
+                saveResult = await window.api.saveTextFile({
+                    defaultFilename: `Paczka_Przelewow_${today.toISOString().split('T')[0]}.pli`,
+                    content: pliContent
+                });
+            } catch (error) {
+                saveResult = { success: false, error: error.message };
+            }
         }
 
-        const dateStr = today.toISOString().split('T')[0];
-        const saveRes = await window.api.saveTextFile({
-            defaultFilename: `Paczka_Przelewow_${dateStr}.pli`,
-            content: pliContent
-        });
-
-        if (saveRes.success) {
-            const successCount = exportedKsefNumbers.length;
-            await window.api.markExportedPli(exportedKsefNumbers);
-
-            let msg = `Pomyślnie wygenerowano plik z ${successCount} przelewami!\nZapisano w:\n${saveRes.path}`;
-
-            if (skippedCount > 0) {
-                msg += `\n\n(Pominięto ${skippedCount} faktur, które nie miały zdefiniowanego konta bankowego lub miały niepełne dane).`;
-            }
-
-            if (truncatedBeneficiaries.length > 0) {
-                const previewList = truncatedBeneficiaries
-                    .slice(0, 5)
-                    .map(item => `- ${item.invoiceNumber}: ${item.name}`)
-                    .join('\n');
-
-                msg += `\n\nUwaga: ${truncatedBeneficiaries.length} nazw odbiorców przekroczyło limit 140 znaków (4x35) w formacie PLI. Nazwy zostały skrócone, ale paczka została utworzona.\n\n${previewList}`;
-
-                if (truncatedBeneficiaries.length > 5) {
-                    msg += `\n... i ${truncatedBeneficiaries.length - 5} kolejnych.`;
-                }
-            }
-
-            alert(msg);
-
-            const searchBtn = document.getElementById('search-btn');
-            if (searchBtn) searchBtn.click();
+        const exported = saveResult?.success ? prepared : [];
+        let message = 'Nie utworzono paczki PLI.';
+        if (saveResult?.success) {
+            message = `Zapisano paczkę PLI z ${exported.length} przelewami.\n${saveResult.path}`;
+        } else if (saveResult?.error === 'Anulowano zapis') {
+            message = 'Anulowano zapis paczki PLI.';
+        } else if (saveResult) {
+            message = `Nie udało się zapisać paczki PLI. ${saveResult.error || ''}`.trim();
         }
+
+        if (skipped.length > 0) message += `\n\nPominięte faktury: ${skipped.length}.`;
+        if (exported.length > 0 || skipped.length > 0) {
+            try {
+                const history = await window.api.recordPliResult({ exported, skipped });
+                if (!history.success) throw new Error('Zapis historii PLI nie powiódł się.');
+                renderPliBadges(document.getElementById('results-container'), history);
+            } catch (error) {
+                console.error('Błąd aktualizacji oznaczeń PLI:', error);
+                message += '\n\nNie udało się zaktualizować oznaczeń w tabeli.';
+            }
+        }
+
+        if (saveResult?.success && truncatedBeneficiaries.length > 0) {
+            const previewList = truncatedBeneficiaries
+                .slice(0, 5)
+                .map(item => `- ${item.invoiceNumber}: ${item.name}`)
+                .join('\n');
+
+            message += `\n\nUwaga: ${truncatedBeneficiaries.length} nazw odbiorców przekroczyło limit 140 znaków (4x35) w formacie PLI. Nazwy zostały skrócone.\n\n${previewList}`;
+            if (truncatedBeneficiaries.length > 5) {
+                message += `\n... i ${truncatedBeneficiaries.length - 5} kolejnych.`;
+            }
+        }
+        if (saveResult?.success) clearInvoiceSelection();
+        alert(message);
     } finally {
         btn.innerText = originalText;
         btn.disabled = false;

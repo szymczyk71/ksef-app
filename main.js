@@ -6,6 +6,7 @@ const fs = require('fs');
 const axios = require('axios');
 const { createKsefClient, formatKsefError } = require('./ksef-client');
 const { invoicingRange, synchronizeInvoices } = require('./invoice-sync');
+const { getPliHistory, recordPliResult } = require('./pli-history');
 const { machineIdSync } = require('node-machine-id');
 
 const iconv = require('iconv-lite');
@@ -467,32 +468,20 @@ ipcMain.handle('save-text-file', async (event, { defaultFilename, content }) => 
     }
 });
 
-ipcMain.handle('get-exported-pli', () => {
+ipcMain.handle('get-pli-history', () => {
     try {
-        if (!fs.existsSync(historyPath)) return { success: true, exported: [] };
-        const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
-        return { success: true, exported: history.exportedPli || [] };
-    } catch (e) {
-        return { success: false, exported: [] };
+        return { success: true, ...getPliHistory(historyPath) };
+    } catch (error) {
+        console.error('Nie udało się odczytać historii PLI:', error.message);
+        return { success: false };
     }
 });
 
-ipcMain.handle('mark-exported-pli', (event, ksefNumbers) => {
+ipcMain.handle('record-pli-result', (event, result) => {
     try {
-        let history = { exportedPli: [] };
-        if (fs.existsSync(historyPath)) {
-            history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
-        }
-        if (!history.exportedPli) history.exportedPli = [];
-
-        // Dodajemy nowe numery, pilnując by się nie dublowały
-        ksefNumbers.forEach(num => {
-            if (!history.exportedPli.includes(num)) history.exportedPli.push(num);
-        });
-
-        fs.writeFileSync(historyPath, JSON.stringify(history), 'utf8');
-        return { success: true };
-    } catch (e) {
+        return { success: true, ...recordPliResult(historyPath, result) };
+    } catch (error) {
+        console.error('Nie udało się zapisać historii PLI:', error.message);
         return { success: false };
     }
 });
