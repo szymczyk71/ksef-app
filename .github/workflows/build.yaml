@@ -23,7 +23,8 @@ jobs:
           cache: npm
 
       - name: Instalacja paczek NPM
-        run: npm ci
+        # npm 10 zgłasza brak zależności opcjonalnych w lockfile utworzonym przez npm 11.
+        run: npx --yes --package=npm@11.15.0 npm ci
 
       - name: Testy integracji KSeF i lokalnej bazy
         run: npm test

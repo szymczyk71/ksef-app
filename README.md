@@ -11,10 +11,10 @@ Po aktywacji licencji wybierz właściwą firmę i wpisz jej NIP oraz token KSeF
 
 ## Praca lokalna
 
-Wymagany jest Node.js 22.12 lub nowszy. W głównym katalogu repozytorium wykonaj:
+Wymagany jest Node.js 22.12 lub nowszy. Instalacja używa npm 11.15.0, tak samo jak workflow macOS. W głównym katalogu repozytorium wykonaj:
 
 ```sh
-npm ci
+npx --yes --package=npm@11.15.0 npm ci
 npm test
 npm start
 ```
@@ -23,7 +23,7 @@ Testy używają przykładowych faktur, lokalnej bazy w pamięci i symulowanych o
 
 ## Budowanie instalatorów
 
-Po `npm ci` uruchom komendę na odpowiednim systemie. Wynik będzie w katalogu `dist/`.
+Po instalacji zależności uruchom komendę na odpowiednim systemie. Wynik będzie w katalogu `dist/`.
 
 **Windows x64 (.exe)**
 
