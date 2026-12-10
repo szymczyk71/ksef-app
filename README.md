@@ -7,7 +7,7 @@ Aplikacja desktopowa do przeglądania faktur z KSeF. Umożliwia pobranie XML, po
 - **Windows 64-bit:** pobierz i uruchom instalator `.exe` z [GitHub Releases](https://github.com/szymczyk71/ksef-app/releases). Aktualizacje Windows są sprawdzane przy uruchomieniu aplikacji.
 - **macOS 13 (Ventura) lub nowszy:** pobierz `.dmg` odpowiedni dla procesora (Apple Silicon albo Intel), otwórz go i przenieś KSeF Manager do katalogu Aplikacje. Kolejne wersje na macOS instaluje się ręcznie.
 
-Po aktywacji licencji wybierz właściwą firmę i wpisz jej NIP oraz token KSeF z uprawnieniem do odczytu faktur. Aktualizacja w tym samym profilu użytkownika powinna zachować ustawienia i historię. Po przejściu na 2.2.6 pierwsze wyszukiwanie może potrwać dłużej, ponieważ aplikacja ponownie sprawdzi pobrane zakresy.
+Po aktywacji licencji wybierz właściwą firmę i wpisz jej NIP oraz token KSeF z uprawnieniem do odczytu faktur. Aktualizacja w tym samym profilu użytkownika powinna zachować ustawienia i historię. Po przejściu na 2.2.9 pierwsze wyszukiwanie może potrwać dłużej, ponieważ aplikacja ponownie sprawdzi pobrane zakresy.
 
 ## Praca lokalna
 

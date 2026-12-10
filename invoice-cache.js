@@ -1,6 +1,6 @@
 const Database = require('better-sqlite3');
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 function toUtcIso(value) {
     if (!value) return null;
@@ -36,10 +36,11 @@ class InvoiceCache {
 
         const currentVersion = Number(currentVersionRow?.value || 0);
 
-        if (currentVersion === 2) {
+        if (currentVersion === 2 || currentVersion === 3) {
             // Wyniki z poprzednich wersji mogły obejmować tylko część zakresu.
             this.db.transaction(() => {
-                this.db.exec('ALTER TABLE invoice_cache ADD COLUMN currency TEXT');
+                const hasCurrency = this.db.pragma('table_info(invoice_cache)').some(column => column.name === 'currency');
+                if (!hasCurrency) this.db.exec('ALTER TABLE invoice_cache ADD COLUMN currency TEXT');
                 this.db.exec('DELETE FROM cache_windows; DELETE FROM sync_state');
                 this.db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
             })();
@@ -193,12 +194,14 @@ class InvoiceCache {
     }
 
     normalizeMetadata(accountNip, subjectType, item) {
-        const isSales = subjectType === 'Subject1';
+        const isSales = subjectType === 'Subject1' || subjectType === 'Sales';
         const buyerIdentifier = item.buyer?.identifier;
-        const contractorName = isSales ? item.buyer?.name : item.seller?.name;
+        const contractorName = isSales
+            ? item.buyer?.name || item.subjectTo?.issuedToName
+            : item.seller?.name || item.subjectBy?.issuedByName;
         const contractorNip = isSales
-            ? (buyerIdentifier?.type === 'Nip' ? buyerIdentifier.value : null)
-            : item.seller?.nip;
+            ? buyerIdentifier?.value || item.subjectTo?.issuedToTaxNumber
+            : item.seller?.nip || item.subjectBy?.issuedByTaxNumber;
         const net = item.netAmount ?? item.net ?? 0;
         const gross = item.grossAmount ?? item.gross ?? (normalizeMoney(net) + normalizeMoney(item.vatAmount ?? item.vat));
 

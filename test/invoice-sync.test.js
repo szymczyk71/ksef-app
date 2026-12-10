@@ -110,14 +110,23 @@ test('synchronizacja przyrostowa zapisuje potwierdzony punkt nawet po pustej str
     assert.equal(fixtures.cache.getSyncState(ACCOUNT.nip, 'Subject2').last_permanent_storage_date, HWM);
 });
 
-test('migracja zachowuje faktury i unieważnia stare oznaczenia kompletności', t => {
-    const fixtures = setup(t, () => page([]));
-    const { cache } = fixtures;
-    cache.upsertInvoices(ACCOUNT.nip, 'Subject2', [invoice('zapisana', 125000)]);
-    cache.markRangeCovered(ACCOUNT.nip, 'Subject2', 'Invoicing', RANGE.from, RANGE.to, RANGE.to);
-    cache.db.exec("ALTER TABLE invoice_cache DROP COLUMN currency; UPDATE meta SET value = '2' WHERE key = 'schema_version'");
-    cache.init();
-    assert.equal(fixtures.isCovered(), false);
-    assert.equal(cache.getSyncState(ACCOUNT.nip, 'Subject2'), null);
-    assert.deepEqual(fixtures.search().map(row => row.gross), [125000]);
-});
+for (const [label, schemaVersion, hasCurrency] of [
+    ['2', 2, false],
+    ['3 z wydania 2.2.8', 3, false],
+    ['3 z poprawki lokalnej', 3, true]
+]) {
+    test(`migracja schematu ${label} zachowuje faktury i unieważnia stare oznaczenia kompletności`, t => {
+        const fixtures = setup(t, () => page([]));
+        const { cache } = fixtures;
+        cache.upsertInvoices(ACCOUNT.nip, 'Subject2', [invoice('zapisana', 125000)]);
+        cache.markRangeCovered(ACCOUNT.nip, 'Subject2', 'Invoicing', RANGE.from, RANGE.to, RANGE.to);
+        if (!hasCurrency) cache.db.exec('ALTER TABLE invoice_cache DROP COLUMN currency');
+        cache.db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(schemaVersion));
+        cache.init();
+        assert.equal(fixtures.isCovered(), false);
+        assert.equal(cache.getSyncState(ACCOUNT.nip, 'Subject2'), null);
+        const [saved] = fixtures.search();
+        assert.equal(saved.gross, 125000);
+        assert.equal(saved.currency, hasCurrency ? 'EUR' : null);
+    });
+}

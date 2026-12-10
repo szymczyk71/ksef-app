@@ -236,6 +236,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const clearCacheBtn = document.getElementById('clear-cache-btn');
     const closeSettingsBtn = document.getElementById('close-settings');
     const closeInvoicePreviewBtn = document.getElementById('close-invoice-preview');
+    const printInvoicePreviewBtn = document.getElementById('print-invoice-preview');
 
     settingsBtn?.addEventListener('click', window.openSettings);
     openSettingsHeaderBtn?.addEventListener('click', window.openSettings);
@@ -258,6 +259,9 @@ window.addEventListener('DOMContentLoaded', async () => {
                 resetSearchResults();
     if (typeof window.closeInvoicePreview === 'function') {
         closeInvoicePreviewBtn?.addEventListener('click', window.closeInvoicePreview);
+    }
+    if (typeof window.printInvoicePreview === 'function') {
+        printInvoicePreviewBtn?.addEventListener('click', window.printInvoicePreview);
     }
 
     // Funkcja wczytująca dane przy starcie

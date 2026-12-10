@@ -138,6 +138,26 @@ window.closeInvoicePreview = () => {
     if (frame) frame.srcdoc = '';
 };
 
+window.printInvoicePreview = async () => {
+    const frame = document.getElementById('invoice-preview-frame');
+    const htmlString = frame?.srcdoc;
+
+    if (!htmlString) {
+        alert('Nie udało się otworzyć okna drukowania faktury.');
+        return;
+    }
+
+    try {
+        const result = await window.api.printKsefHtml(htmlString);
+        if (result && result.success === false && result.error) {
+            console.error('Error printing invoice:', result.error);
+        }
+    } catch (error) {
+        console.error('Error printing invoice:', error);
+        alert('Nie udało się otworzyć okna drukowania faktury.');
+    }
+};
+
 async function buildKsefInvoiceQr(xmlString) {
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(String(xmlString || ''), 'text/xml');
